@@ -1,0 +1,27 @@
+# Gradle & Build outputs
+.gradle/
+build/
+app/build/
+captures/
+*.apk
+*.aab
+*.ap_
+*.dex
+*.class
+
+# Local config & secrets
+local.properties
+*.jks
+*.keystore
+keystore.properties
+
+# Large binary artifacts & ONNX models (fetched via scripts/fetch-models.ps1)
+app/libs/*.aar
+app/src/main/assets/models/
+
+# IDE & OS
+.idea/
+*.iml
+.DS_Store
+Thumbs.db
+*.log

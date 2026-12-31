@@ -1,0 +1,17 @@
+syntax = "proto3";
+
+option java_package = "com.kshitijai.echoflow.vault";
+option java_multiple_files = true;
+
+message EchoFlowVault {
+  string base_url = 1;
+  string bearer_token = 2;
+  string device_name = 3;
+  repeated string scopes = 4;
+  repeated float enrolled_embedding = 5;
+  int32 enrolled_sample_count = 6;
+  float voice_threshold = 7;
+  bool delete_audio_immediately = 8;
+  repeated string custom_blocked_packages = 9;
+  repeated string removed_default_blocked_packages = 10;
+}
