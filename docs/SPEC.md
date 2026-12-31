@@ -72,8 +72,9 @@
 ### 2.4 Endpoint C — Android Gallery Deep-Link Bridge
 - URI Scheme: `echoflow://open-media?cid=<localCaptureUuid>`
 - Intent URI rendered by EchoLog PWA:
-  `intent://open-media?cid=<localCaptureUuid>#Intent;scheme=echoflow;package=com.kshitijai.echoflow;end`
-- Trampoline Activity (`OpenMediaTrampolineActivity`) validates `cid` regex AND resolves `cid` inside Room table `local_media_map`. Only if present does it launch `Intent.ACTION_VIEW` on `content://media/external/images/media/<mediaStoreId>` with MIME `image/*`. Unknown/invalid `cid` values are silently dropped.
+  `intent://open-media?cid=<localCaptureUuid>#Intent;scheme=echoflow;action=android.intent.action.VIEW;category=android.intent.category.BROWSABLE;package=com.kshitijai.echoflow;end`
+- Trampoline Activity (`OpenMediaTrampolineActivity`) uses `Theme.EchoFlow.Trampoline` (extending `@android:style/Theme.Translucent.NoTitleBar`, isolated `taskAffinity=""`, `FLAG_SECURE`) rather than `Theme.NoDisplay` so async Room DB resolution never triggers Android's `IllegalStateException` on `onResume()`.
+- Validates `cid` regex AND resolves `cid` inside Room table `local_media_map`. Only if present does it launch `Intent.ACTION_VIEW` on `content://media/external/images/media/<mediaStoreId>` with MIME `image/*` (falling back to `Intent.createChooser` with `Log.e` diagnostics if direct launch fails). Unknown/invalid `cid` values are silently dropped.
 
 ---
 

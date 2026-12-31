@@ -8,7 +8,9 @@ import org.junit.Test
 class OpenMediaValidatorTest {
 
     private val fakeRoomDb = mapOf(
-        "cap_a1b2c3d4e5f6" to 42019L
+        "cap_a1b2c3d4e5f6" to 42019L,
+        "cap_zero_id_row1" to 0L,
+        "cap_negative_row" to -5L
     )
 
     @Test
@@ -23,6 +25,26 @@ class OpenMediaValidatorTest {
     }
 
     @Test
+    fun rejectsNonPositiveMediaStoreIdsFromDatabase() = runTest {
+        assertNull(
+            OpenMediaValidator.resolveAllowedMediaStoreId(
+                scheme = "echoflow",
+                host = "open-media",
+                cid = "cap_zero_id_row1",
+                lookupMediaStoreId = { fakeRoomDb[it] }
+            )
+        )
+        assertNull(
+            OpenMediaValidator.resolveAllowedMediaStoreId(
+                scheme = "echoflow",
+                host = "open-media",
+                cid = "cap_negative_row",
+                lookupMediaStoreId = { fakeRoomDb[it] }
+            )
+        )
+    }
+
+    @Test
     fun silentlyDropsUnknownOrMalformedCids() = runTest {
         // Unknown UUID (not in EchoFlow's private Room table)
         assertNull(
@@ -31,6 +53,24 @@ class OpenMediaValidatorTest {
                 host = "open-media",
                 cid = "cap_unknown999999",
                 lookupMediaStoreId = { fakeRoomDb[it] }
+            )
+        )
+
+        // Null or blank cid
+        assertNull(
+            OpenMediaValidator.resolveAllowedMediaStoreId(
+                scheme = "echoflow",
+                host = "open-media",
+                cid = null,
+                lookupMediaStoreId = { 999L }
+            )
+        )
+        assertNull(
+            OpenMediaValidator.resolveAllowedMediaStoreId(
+                scheme = "echoflow",
+                host = "open-media",
+                cid = "   ",
+                lookupMediaStoreId = { 999L }
             )
         )
 

@@ -5,4 +5,13 @@
         <item name="android:statusBarColor">#0B0C10</item>
         <item name="android:navigationBarColor">#0B0C10</item>
     </style>
+
+    <!-- Safe invisible theme for async coroutine trampoline Activity (Theme.NoDisplay crashes on async finish()) -->
+    <style name="Theme.EchoFlow.Trampoline" parent="@android:style/Theme.Translucent.NoTitleBar">
+        <item name="android:windowBackground">@android:color/transparent</item>
+        <item name="android:windowIsTranslucent">true</item>
+        <item name="android:windowContentOverlay">@null</item>
+        <item name="android:backgroundDimEnabled">false</item>
+        <item name="android:windowAnimationStyle">@null</item>
+    </style>
 </resources>

@@ -37,7 +37,7 @@
   - Encodes transient `<= 1024px` WebP (`<= 1.5 MB`) and genuine `~12 KB` WebP thumbnail (`<= 100 KB`).
   - Runs on-device ML Kit Text Recognition (`<= 4000 chars`) for `extractedTextHint`.
   - Enqueues upload to Room + WorkManager.
-- `OpenMediaTrampolineActivity` handling `echoflow://open-media?cid=<uuid>` with strict `local_media_map` validation.
+- `OpenMediaTrampolineActivity` (`Theme.EchoFlow.Trampoline` extending `Theme.Translucent.NoTitleBar`, isolated `taskAffinity=""`) handling `echoflow://open-media?cid=<uuid>` with strict `local_media_map` validation and `Intent.createChooser` fallback.
 
 ## Phase 5 — Obsidian Dark Compose UI & Biometric App Lock
 - Material 3 Obsidian Dark theme (`#0B0C10`, `#14161D`, `#F59E0B`, `#6366F1`).
