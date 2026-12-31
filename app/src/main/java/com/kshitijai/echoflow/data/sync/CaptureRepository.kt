@@ -83,7 +83,7 @@ class CaptureRepository(
             thumbnailFilePath = thumbnailWebpFile.absolutePath,
             localCaptureUuid = localCaptureUuid,
             durationSeconds = 0,
-            sourceAppLabel = sourceAppLabel.ifBlank { "Android" },
+            sourceAppLabel = CaptureValidators.sanitizeAppLabel(sourceAppLabel),
             sourceUrl = sourceUrl,
             extractedTextHint = CaptureValidators.sanitizeOcrHint(extractedTextHint),
             deleteAudioImmediately = false

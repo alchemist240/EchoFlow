@@ -24,6 +24,9 @@ object SensitivePackageBlocklist {
         "com.csam.icici.bank.imobile",            // ICICI iMobile Pay
         "com.sbi.lotusintouch",                   // SBI YONO
         "com.sbi.SBIFreedomPlus",                 // SBI YONO Lite
+        "com.sbi.upi",                            // BHIM SBI Pay
+        "com.enstage.wibmo.hdfc",                 // HDFC Secure / PayZapp Legacy
+        "com.icicibank.pockets",                  // ICICI Pockets
         "com.axis.mobile",                        // Axis Mobile
         "com.msf.kbank.mobile",                   // Kotak Mobile Banking
         "com.kotak.bank.kotak811",                // Kotak811
@@ -54,12 +57,14 @@ object SensitivePackageBlocklist {
         "com.ente.auth",                          // Ente Auth
         "com.duosecurity.duomobile",              // Duo Mobile
 
-        // Corporate / Work / Sensitive Vaults
+        // Corporate / Work / Privacy Browsers / Sensitive Vaults
         "com.microsoft.teams",                    // Microsoft Teams
         "com.microsoft.office.outlook",           // Outlook Work
         "com.Slack",                              // Slack
         "com.microsoft.windowsintune.companyportal", // Intune Company Portal
         "com.google.android.apps.work.clouddpc",  // Android Enterprise DPC
+        "org.mozilla.focus",                      // Firefox Focus (privacy browser)
+        "com.torproject.torbrowser",              // Tor Browser
         "com.kshitijai.echoflow"                  // Never screenshot EchoFlow itself
     )
 

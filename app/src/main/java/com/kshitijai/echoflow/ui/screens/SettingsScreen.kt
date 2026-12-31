@@ -281,7 +281,7 @@ fun SettingsScreen(
             ) {
                 Column(modifier = Modifier.padding(16.dp)) {
                     Text(
-                        text = "Kshitij AI · EchoFlow v1.0",
+                        text = "Kshitij AI · EchoFlow v1.1",
                         style = MaterialTheme.typography.titleMedium,
                         color = ObsidianColors.Amber
                     )

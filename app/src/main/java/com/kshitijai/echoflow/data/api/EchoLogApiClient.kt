@@ -28,20 +28,23 @@ sealed class ConnectionTestResult {
 
 class EchoLogApiClient(
     private val httpClient: OkHttpClient = defaultHttpClient(),
-    private val json: Json = defaultJson()
+    private val json: Json = defaultJson(),
+    private val allowCleartextLocalhostForTests: Boolean = false
 ) {
     suspend fun requestAudioUploadUrl(
         baseUrl: String,
         bearerToken: String,
         requestPayload: AudioUploadUrlRequest
     ): ApiResult<AudioUploadUrlResponse> = withContext(Dispatchers.IO) {
+        val safeBase = validateSecureUrl(baseUrl)
+            ?: return@withContext ApiResult.ClientError(400, "Refused insecure baseUrl (HTTPS required)")
         if (!CaptureValidators.isValidEntryDate(requestPayload.entryDate)) {
             return@withContext ApiResult.ClientError(400, "Invalid local entryDate: ${requestPayload.entryDate}")
         }
         if (requestPayload.fileSize <= 0L || requestPayload.fileSize > CaptureValidators.MAX_AUDIO_BYTES) {
             return@withContext ApiResult.ClientError(400, "Audio file size out of bounds: ${requestPayload.fileSize}")
         }
-        val url = "${normalizeBaseUrl(baseUrl)}/api/captures/audio-url"
+        val url = "$safeBase/api/captures/audio-url"
         val body = json.encodeToString(requestPayload).toRequestBody(JSON_MEDIA_TYPE)
         val request = Request.Builder()
             .url(url)
@@ -64,19 +67,21 @@ class EchoLogApiClient(
         audioFile: File,
         contentType: String = "audio/mp4"
     ): ApiResult<Unit> = withContext(Dispatchers.IO) {
+        val safeSignedUrl = validateSecureUrl(signedUrl)
+            ?: return@withContext ApiResult.ClientError(400, "Refused insecure signedUrl (HTTPS required)")
         if (!audioFile.exists() || audioFile.length() <= 0L) {
             return@withContext ApiResult.ClientError(400, "Local audio file missing or empty")
         }
         val mediaType = contentType.toMediaType()
         val request = Request.Builder()
-            .url(signedUrl)
+            .url(safeSignedUrl)
             .header("Content-Type", contentType)
             .put(audioFile.asRequestBody(mediaType))
             .build()
 
         try {
             httpClient.newCall(request).execute().use { response ->
-                val bodyText = response.body?.string().orEmpty()
+                val bodyText = CaptureValidators.redactSecrets(response.body?.string())
                 when {
                     response.isSuccessful -> ApiResult.Success(Unit)
                     response.code == 401 || response.code == 403 ->
@@ -97,7 +102,9 @@ class EchoLogApiClient(
         bearerToken: String,
         requestPayload: AudioCaptureCompleteRequest
     ): ApiResult<CaptureAckResponse> = withContext(Dispatchers.IO) {
-        val url = "${normalizeBaseUrl(baseUrl)}/api/captures/audio"
+        val safeBase = validateSecureUrl(baseUrl)
+            ?: return@withContext ApiResult.ClientError(400, "Refused insecure baseUrl (HTTPS required)")
+        val url = "$safeBase/api/captures/audio"
         val body = json.encodeToString(requestPayload).toRequestBody(JSON_MEDIA_TYPE)
         val request = Request.Builder()
             .url(url)
@@ -116,13 +123,15 @@ class EchoLogApiClient(
         bearerToken: String,
         requestPayload: ScreenCaptureRequest
     ): ApiResult<CaptureAckResponse> = withContext(Dispatchers.IO) {
+        val safeBase = validateSecureUrl(baseUrl)
+            ?: return@withContext ApiResult.ClientError(400, "Refused insecure baseUrl (HTTPS required)")
         if (!CaptureValidators.isValidLocalCaptureUuid(requestPayload.localCaptureUuid)) {
             return@withContext ApiResult.ClientError(400, "Invalid localCaptureUuid format")
         }
         if (!CaptureValidators.isValidEntryDate(requestPayload.entryDate)) {
             return@withContext ApiResult.ClientError(400, "Invalid entryDate format")
         }
-        val url = "${normalizeBaseUrl(baseUrl)}/api/captures/screen"
+        val url = "$safeBase/api/captures/screen"
         val body = json.encodeToString(requestPayload).toRequestBody(JSON_MEDIA_TYPE)
         val request = Request.Builder()
             .url(url)
@@ -145,10 +154,11 @@ class EchoLogApiClient(
         baseUrl: String,
         bearerToken: String
     ): ConnectionTestResult = withContext(Dispatchers.IO) {
-        val cleanUrl = normalizeBaseUrl(baseUrl)
+        val cleanUrl = validateSecureUrl(baseUrl)
+            ?: return@withContext ConnectionTestResult.AuthFailed(0, "HTTPS URL required (cleartext HTTP is blocked)")
         val cleanToken = bearerToken.trim()
-        if (cleanUrl.isBlank() || cleanToken.isBlank()) {
-            return@withContext ConnectionTestResult.AuthFailed(0, "Base URL or Bearer token is empty")
+        if (cleanToken.isBlank()) {
+            return@withContext ConnectionTestResult.AuthFailed(0, "Bearer token is empty")
         }
         val probeBody = """{"entryDate":"probe","mimeType":"audio/mp4","fileSize":0}"""
             .toRequestBody(JSON_MEDIA_TYPE)
@@ -176,8 +186,12 @@ class EchoLogApiClient(
     fun parsePairingQr(rawText: String): PairingQrPayload? {
         return runCatching {
             val payload = json.decodeFromString<PairingQrPayload>(rawText.trim())
-            if (payload.baseUrl.startsWith("http") && payload.token.startsWith("ef_")) {
-                payload
+            val safeBase = validateSecureUrl(payload.baseUrl) ?: return null
+            if (payload.token.trim().startsWith("ef_") && payload.token.trim().length >= 16) {
+                payload.copy(
+                    baseUrl = safeBase,
+                    token = payload.token.trim()
+                )
             } else {
                 null
             }
@@ -190,28 +204,41 @@ class EchoLogApiClient(
     ): ApiResult<T> {
         return try {
             httpClient.newCall(request).execute().use { response ->
-                val bodyText = response.body?.string().orEmpty()
+                val rawBody = response.body?.string().orEmpty()
+                val safeErrorBody = CaptureValidators.redactSecrets(rawBody)
                 when {
                     response.isSuccessful -> {
-                        runCatching { parser(bodyText) }.fold(
+                        runCatching { parser(rawBody) }.fold(
                             onSuccess = { ApiResult.Success(it) },
                             onFailure = { ApiResult.ClientError(response.code, "Malformed JSON: ${it.message}") }
                         )
                     }
                     response.code == 401 || response.code == 403 ->
-                        ApiResult.AuthError(response.code, bodyText.ifBlank { "Auth rejected (${response.code})" })
+                        ApiResult.AuthError(response.code, safeErrorBody.ifBlank { "Auth rejected (${response.code})" })
                     response.code in 500..599 || response.code == 408 || response.code == 429 ->
-                        ApiResult.RetryableError(response.code, bodyText.ifBlank { "Server error (${response.code})" })
+                        ApiResult.RetryableError(response.code, safeErrorBody.ifBlank { "Server error (${response.code})" })
                     else ->
-                        ApiResult.ClientError(response.code, bodyText.ifBlank { "HTTP ${response.code}" })
+                        ApiResult.ClientError(response.code, safeErrorBody.ifBlank { "HTTP ${response.code}" })
                 }
             }
         } catch (e: IOException) {
-            ApiResult.RetryableError(null, e.message ?: "Network unavailable")
+            ApiResult.RetryableError(null, CaptureValidators.redactSecrets(e.message).ifBlank { "Network unavailable" })
         }
     }
 
-    private fun normalizeBaseUrl(baseUrl: String): String = baseUrl.trim().trimEnd('/')
+    private fun validateSecureUrl(rawUrl: String): String? {
+        val normalized = rawUrl.trim().trimEnd('/')
+        if (normalized.startsWith("https://", ignoreCase = true) && normalized.length > "https://".length) {
+            return normalized
+        }
+        if (allowCleartextLocalhostForTests &&
+            (normalized.startsWith("http://localhost", ignoreCase = true) ||
+                normalized.startsWith("http://127.0.0.1", ignoreCase = true))
+        ) {
+            return normalized
+        }
+        return null
+    }
 
     companion object {
         private val JSON_MEDIA_TYPE = "application/json; charset=utf-8".toMediaType()
@@ -226,6 +253,8 @@ class EchoLogApiClient(
             .connectTimeout(30, TimeUnit.SECONDS)
             .readTimeout(120, TimeUnit.SECONDS)
             .writeTimeout(120, TimeUnit.SECONDS)
+            .followRedirects(false)
+            .followSslRedirects(false)
             .build()
     }
 }

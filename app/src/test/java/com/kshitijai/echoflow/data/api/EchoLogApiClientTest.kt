@@ -12,6 +12,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import java.io.File
+import java.net.InetAddress
 import java.time.Clock
 import java.time.Instant
 import java.time.ZoneId
@@ -24,8 +25,8 @@ class EchoLogApiClientTest {
     @Before
     fun setUp() {
         server = MockWebServer()
-        server.start()
-        client = EchoLogApiClient()
+        server.start(InetAddress.getLoopbackAddress(), 0)
+        client = EchoLogApiClient(allowCleartextLocalhostForTests = true)
     }
 
     @After
@@ -35,9 +36,9 @@ class EchoLogApiClientTest {
 
     @Test
     fun twoStepAudioUploadSendsRawBinaryPutAndCompletesCapture() = runTest {
-        val baseUrl = server.url("").toString().trimEnd('/')
+        val baseUrl = "http://127.0.0.1:${server.port}"
         val signedPath = "/storage/v1/object/upload/sign/bucket/u1/captures/2026-12-31/abc.m4a"
-        val signedUrl = server.url(signedPath).toString()
+        val signedUrl = "$baseUrl$signedPath"
 
         server.enqueue(
             MockResponse()
@@ -117,7 +118,7 @@ class EchoLogApiClientTest {
 
     @Test
     fun screenCaptureUploadAndErrorClassificationWorkCorrectly() = runTest {
-        val baseUrl = server.url("").toString().trimEnd('/')
+        val baseUrl = "http://127.0.0.1:${server.port}"
         server.enqueue(MockResponse().setResponseCode(401).setBody("revoked"))
         server.enqueue(MockResponse().setResponseCode(503).setBody("upstream busy"))
         server.enqueue(
@@ -151,7 +152,7 @@ class EchoLogApiClientTest {
 
     @Test
     fun connectionTestInterprets400AsVerifiedAnd401AsRevoked() = runTest {
-        val baseUrl = server.url("").toString().trimEnd('/')
+        val baseUrl = "http://127.0.0.1:${server.port}"
         server.enqueue(MockResponse().setResponseCode(400).setBody("""{"error":"invalid fileSize"}"""))
         server.enqueue(MockResponse().setResponseCode(401).setBody("""{"error":"unauthorized"}"""))
 
@@ -185,5 +186,39 @@ class EchoLogApiClientTest {
         val provider = LocalDateProvider(istClock)
         assertEquals("2027-01-01", provider.todayLocalDate())
         assertEquals("2026-12-31", provider.localDateAtZone(ZoneId.of("UTC")))
+    }
+
+    @Test
+    fun productionClientStrictlyRejectsCleartextHttpAndRedactsSecrets() = runTest {
+        val prodClient = EchoLogApiClient() // allowCleartextLocalhostForTests = false
+
+        val httpQr = """
+            {
+              "baseUrl": "http://attacker.example.com",
+              "token": "ef_live_0123456789abcdef",
+              "scopes": ["captures:audio"]
+            }
+        """.trimIndent()
+        assertEquals(null, prodClient.parsePairingQr(httpQr))
+
+        val connResult = prodClient.testConnection("http://echo-log-livid.vercel.app", "ef_live_0123456789abcdef")
+        assertTrue(connResult is ConnectionTestResult.AuthFailed)
+
+        val audioReqResult = prodClient.requestAudioUploadUrl(
+            baseUrl = "http://echo-log-livid.vercel.app",
+            bearerToken = "ef_live_0123456789abcdef",
+            requestPayload = AudioUploadUrlRequest(entryDate = "2026-12-31", fileSize = 1024)
+        )
+        assertTrue(audioReqResult is ApiResult.ClientError)
+
+        val redacted = CaptureValidators.redactSecrets(
+            "Failed with Authorization: Bearer ef_live_secret1234567890 and token=xyz987"
+        )
+        assertFalse(redacted.contains("ef_live_secret1234567890"))
+        assertFalse(redacted.contains("xyz987"))
+        assertTrue(redacted.contains("[REDACTED]"))
+
+        val sanitizedOcr = CaptureValidators.sanitizeOcrHint("Hello\u202E\u200B\u0000World")
+        assertEquals("HelloWorld", sanitizedOcr)
     }
 }

@@ -87,14 +87,36 @@ object CaptureValidators {
         return "cap_$raw"
     }
 
+    private val CONTROL_AND_BIDI_REGEX = Regex("[\\u0000-\\u0008\\u000B\\u000C\\u000E-\\u001F\\u007F\\u200B-\\u200F\\u202A-\\u202E\\u2066-\\u2069\\uFEFF]")
+    private val TOKEN_REDACT_REGEX = Regex("(ef_(?:live|test)_[a-zA-Z0-9_-]+|Bearer\\s+\\S+|(?:token|apikey|authorization)=[^&\\s]+)", RegexOption.IGNORE_CASE)
+
     fun sanitizeOcrHint(text: String?): String? {
-        val trimmed = text?.trim().orEmpty()
-        if (trimmed.isEmpty()) return null
-        return if (trimmed.length <= MAX_OCR_HINT_CHARS) {
-            trimmed
+        val cleaned = text
+            ?.replace(CONTROL_AND_BIDI_REGEX, "")
+            ?.trim()
+            .orEmpty()
+        if (cleaned.isEmpty()) return null
+        return if (cleaned.length <= MAX_OCR_HINT_CHARS) {
+            cleaned
         } else {
-            trimmed.substring(0, MAX_OCR_HINT_CHARS)
+            cleaned.substring(0, MAX_OCR_HINT_CHARS)
         }
+    }
+
+    fun sanitizeAppLabel(label: String?): String {
+        val cleaned = label
+            ?.replace(CONTROL_AND_BIDI_REGEX, "")
+            ?.replace(Regex("[\\r\\n]+"), " ")
+            ?.trim()
+            .orEmpty()
+        return if (cleaned.isEmpty()) "Android" else cleaned.take(80)
+    }
+
+    fun redactSecrets(text: String?, maxLength: Int = 280): String {
+        val raw = text?.trim().orEmpty()
+        if (raw.isEmpty()) return ""
+        val redacted = raw.replace(TOKEN_REDACT_REGEX, "[REDACTED]")
+        return if (redacted.length <= maxLength) redacted else redacted.substring(0, maxLength)
     }
 }
 

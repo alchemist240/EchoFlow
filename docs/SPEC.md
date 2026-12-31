@@ -99,13 +99,15 @@
 ---
 
 ## 4. Security & Privacy Controls
-1. **Proto DataStore + Tink + Android Keystore:** Encrypts `EchoFlowVault` proto (`baseUrl`, `bearerToken`, `deviceName`, `enrolledEmbedding`, `voiceThreshold`, `deleteAudioImmediately`, `customBlockedPackages`, `removedDefaultBlockedPackages`) with Tink `StreamingAead` (`AES256_GCM_HKDF_4KB`) master key in Android Keystore.
-2. **Biometric Lock & `FLAG_SECURE`:** `MainActivity` enforces `FLAG_SECURE` and requires `BiometricPrompt` (Strong Biometric or Device Credential) when locked.
-3. **3-Layer Sensitive Screen Guardrail:**
+1. **Proto DataStore + Tink + Android Keystore:** Encrypts `EchoFlowVault` proto (`baseUrl`, `bearerToken`, `deviceName`, `enrolledEmbedding`, `voiceThreshold`, `deleteAudioImmediately`, `customBlockedPackages`, `removedDefaultBlockedPackages`, `customStartPhrases`, `customStopPhrases`, `customScreenPhrases`) with Tink `StreamingAead` (`AES256_GCM_HKDF_4KB`) master key in Android Keystore.
+2. **Strict HTTPS, System-CA Trust & No Redirects:** `network_security_config.xml` (`cleartextTrafficPermitted="false"`, system CAs only), `data_extraction_rules.xml` (blocks cloud & D2D transfer), strict `https://` validation on QR/base/signed URLs, disabled OkHttp redirects, and `CaptureValidators.redactSecrets()` on error logs.
+3. **Biometric Lock & `FLAG_SECURE`:** `MainActivity` enforces `FLAG_SECURE` and requires `BiometricPrompt` (Strong Biometric or Device Credential) when locked; `OpenMediaTrampolineActivity` also enforces `FLAG_SECURE`.
+4. **3-Layer Sensitive Screen Guardrail:**
    - Device unlocked check (`!keyguardManager.isKeyguardLocked`).
    - `AccessibilityService.takeScreenshot()` native `FLAG_SECURE` enforcement.
-   - Foreground package blocklist covering Indian UPI/banking apps (GPay, PhonePe, Paytm, BHIM, HDFC, ICICI, SBI YONO, Axis, Kotak, CRED), password managers (Bitwarden, 1Password, KeePassDX, Google Password Manager), authenticators (Google Authenticator, Microsoft Authenticator, Authy, Aegis), and corporate/incognito apps. Refusal triggers a distinct double-buzz haptic.
-4. **Offline Resilience:** Room `pending_captures` table + WorkManager `SyncCapturesWorker` with exponential backoff and network constraint. Audio files are securely wiped (overwritten/deleted) only after `200 OK` ACK.
+   - Foreground package blocklist covering Indian UPI/banking apps (GPay, PhonePe, Paytm, BHIM, HDFC, ICICI, SBI YONO, Axis, Kotak, CRED), password managers (Bitwarden, 1Password, KeePassDX, Google Password Manager), authenticators (Google Authenticator, Microsoft Authenticator, Authy, Aegis), privacy browsers (Firefox Focus, Tor), and corporate apps. Refusal triggers a distinct double-buzz haptic + crimson overlay.
+   - OCR hint & app label sanitization strips ASCII control chars, Unicode bidi overrides, and zero-width invisible characters.
+5. **Offline Resilience:** Room `pending_captures` table + WorkManager `SyncCapturesWorker` with exponential backoff and network constraint. Audio files are securely wiped (overwritten/deleted) only after `200 OK` ACK. See `docs/SECURITY.md` for the full threat model.
 
 ---
 
