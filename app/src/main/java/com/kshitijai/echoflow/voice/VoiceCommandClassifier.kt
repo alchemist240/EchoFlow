@@ -21,21 +21,26 @@ object VoiceCommandClassifier {
 
     val SUPPORTED_RULES: List<KeywordRule> = listOf(
         // START_AUDIO
-        KeywordRule("HEY ECHO FLOW START RECORDING", VoiceCommand.START_AUDIO, 1.5f, 0.25f),
-        KeywordRule("ECHO FLOW START RECORDING", VoiceCommand.START_AUDIO, 1.6f, 0.25f),
-        KeywordRule("ECHO FLOW START RECORD", VoiceCommand.START_AUDIO, 1.6f, 0.25f),
+        KeywordRule("HEY ECHO FLOW START RECORDING", VoiceCommand.START_AUDIO, 2.0f, 0.18f),
+        KeywordRule("ECHO FLOW START RECORDING", VoiceCommand.START_AUDIO, 2.0f, 0.18f),
+        KeywordRule("ECHO FLOW START RECORD", VoiceCommand.START_AUDIO, 2.0f, 0.18f),
+        KeywordRule("HEY ECHO FLOW RECORD", VoiceCommand.START_AUDIO, 2.0f, 0.20f),
+        KeywordRule("ECHO FLOW RECORD", VoiceCommand.START_AUDIO, 2.0f, 0.20f),
 
         // STOP_AUDIO
-        KeywordRule("HEY ECHO FLOW STOP", VoiceCommand.STOP_AUDIO, 1.7f, 0.22f),
-        KeywordRule("ECHO FLOW STOP RECORDING", VoiceCommand.STOP_AUDIO, 1.7f, 0.22f),
-        KeywordRule("ECHO FLOW STOP", VoiceCommand.STOP_AUDIO, 1.8f, 0.22f),
+        KeywordRule("HEY ECHO FLOW STOP", VoiceCommand.STOP_AUDIO, 2.1f, 0.18f),
+        KeywordRule("ECHO FLOW STOP RECORDING", VoiceCommand.STOP_AUDIO, 2.1f, 0.18f),
+        KeywordRule("ECHO FLOW STOP", VoiceCommand.STOP_AUDIO, 2.2f, 0.18f),
 
         // ANALYZE_SCREEN
-        KeywordRule("HEY ECHO FLOW CAPTURE MY SCREEN", VoiceCommand.ANALYZE_SCREEN, 1.5f, 0.25f),
-        KeywordRule("HEY ECHO FLOW ANALYZE MY SCREEN", VoiceCommand.ANALYZE_SCREEN, 1.5f, 0.25f),
-        KeywordRule("ECHO FLOW CAPTURE MY SCREEN", VoiceCommand.ANALYZE_SCREEN, 1.6f, 0.25f),
-        KeywordRule("ECHO FLOW CAPTURE", VoiceCommand.ANALYZE_SCREEN, 1.6f, 0.28f),
-        KeywordRule("ECHO FLOW ANALYZE", VoiceCommand.ANALYZE_SCREEN, 1.6f, 0.28f)
+        KeywordRule("HEY ECHO FLOW CAPTURE MY SCREEN", VoiceCommand.ANALYZE_SCREEN, 2.0f, 0.18f),
+        KeywordRule("HEY ECHO FLOW ANALYZE MY SCREEN", VoiceCommand.ANALYZE_SCREEN, 2.0f, 0.18f),
+        KeywordRule("ECHO FLOW CAPTURE MY SCREEN", VoiceCommand.ANALYZE_SCREEN, 2.0f, 0.18f),
+        KeywordRule("ECHO FLOW CAPTURE THE SCREEN", VoiceCommand.ANALYZE_SCREEN, 2.0f, 0.18f),
+        KeywordRule("HEY ECHO FLOW CAPTURE THE SCREEN", VoiceCommand.ANALYZE_SCREEN, 2.0f, 0.18f),
+        KeywordRule("ECHO FLOW CAPTURE SCREEN", VoiceCommand.ANALYZE_SCREEN, 2.0f, 0.18f),
+        KeywordRule("ECHO FLOW CAPTURE", VoiceCommand.ANALYZE_SCREEN, 2.1f, 0.20f),
+        KeywordRule("ECHO FLOW ANALYZE", VoiceCommand.ANALYZE_SCREEN, 2.1f, 0.20f)
     )
 
     fun classify(rawKeyword: String?): VoiceCommand? {
@@ -57,7 +62,7 @@ object VoiceCommandClassifier {
 
         return when {
             normalized.contains("STOP") -> VoiceCommand.STOP_AUDIO
-            normalized.contains("START RECORD") -> VoiceCommand.START_AUDIO
+            normalized.contains("RECORD") -> VoiceCommand.START_AUDIO
             normalized.contains("CAPTURE") || normalized.contains("ANALYZE") -> VoiceCommand.ANALYZE_SCREEN
             else -> null
         }

@@ -21,6 +21,7 @@ import android.os.VibrationEffect
 import android.os.Vibrator
 import android.os.VibratorManager
 import android.service.quicksettings.TileService
+import android.util.Log
 import androidx.core.app.NotificationCompat
 import com.kshitijai.echoflow.EchoFlowApp
 import com.kshitijai.echoflow.MainActivity
@@ -305,6 +306,10 @@ class EchoFlowListeningService : Service() {
                 candidateEmbedding = candidateEmbedding,
                 enrolledEmbedding = vault.enrolledEmbedding,
                 threshold = vault.voiceThreshold
+            )
+            Log.i(
+                "EchoFlowVoice",
+                "Command=$command score=${"%.3f".format(verification.score)} threshold=${"%.2f".format(verification.threshold)} passed=${verification.passed}"
             )
 
             EchoFlowRuntimeState.update {

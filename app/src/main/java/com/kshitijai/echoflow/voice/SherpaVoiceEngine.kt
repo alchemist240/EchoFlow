@@ -2,6 +2,7 @@ package com.kshitijai.echoflow.voice
 
 import android.content.Context
 import android.content.res.AssetManager
+import android.util.Log
 import com.k2fsa.sherpa.onnx.FeatureConfig
 import com.k2fsa.sherpa.onnx.KeywordSpotter
 import com.k2fsa.sherpa.onnx.KeywordSpotterConfig
@@ -32,6 +33,13 @@ class SherpaVoiceEngine(private val context: Context) {
     private val lock = Any()
     private val vadAccumulator = FloatArray(VAD_WINDOW_SIZE)
     private var vadAccCount = 0
+
+    // 0.5s rolling pre-roll buffer so VAD's 150-200ms onset latency never clips "Hey EchoFlow"
+    private val preRollRing = FloatArray(PRE_ROLL_SAMPLES)
+    private var preRollWritePos = 0
+    private var preRollFilled = 0
+    private var kwsActive = false
+    private var kwsHangoverRemaining = 0
 
     @Volatile
     var isInitialized: Boolean = false
@@ -81,11 +89,11 @@ class SherpaVoiceEngine(private val context: Context) {
             val vadConfig = VadModelConfig(
                 sileroVadModelConfig = SileroVadModelConfig(
                     model = vadModel.absolutePath,
-                    threshold = 0.48f,
-                    minSilenceDuration = 0.45f,
-                    minSpeechDuration = 0.20f,
+                    threshold = 0.42f,
+                    minSilenceDuration = 0.50f,
+                    minSpeechDuration = 0.15f,
                     windowSize = VAD_WINDOW_SIZE,
-                    maxSpeechDuration = 6.0f
+                    maxSpeechDuration = 8.0f
                 ),
                 sampleRate = SAMPLE_RATE,
                 numThreads = 1,
@@ -106,12 +114,12 @@ class SherpaVoiceEngine(private val context: Context) {
                     numThreads = 2,
                     debug = false,
                     provider = "cpu",
-                    modelType = "zipformer2"
+                    modelType = ""
                 ),
                 maxActivePaths = 4,
                 keywordsFile = keywordsFile.absolutePath,
-                keywordsScore = 1.6f,
-                keywordsThreshold = 0.24f,
+                keywordsScore = 2.0f,
+                keywordsThreshold = 0.18f,
                 numTrailingBlanks = 1
             )
             val spotter = KeywordSpotter(assetManager = null, config = kwsConfig)
@@ -128,9 +136,11 @@ class SherpaVoiceEngine(private val context: Context) {
 
             isInitialized = true
             statusMessage = "Offline VAD + KWS + WeSpeaker ready"
+            Log.i(TAG, "SherpaVoiceEngine initialized successfully (keywords=${keywordsText.lines().count { it.isNotBlank() }})")
             true
         } catch (t: Throwable) {
             statusMessage = "Engine init error: ${t.message}"
+            Log.e(TAG, statusMessage, t)
             isInitialized = false
             false
         }
@@ -138,7 +148,9 @@ class SherpaVoiceEngine(private val context: Context) {
 
     /**
      * Runs Stage 1 (Silero VAD) and Stage 2 (Zipformer KWS) on incoming 16 kHz mono float frames.
-     * KWS runs only when Silero VAD reports active speech (plus short hangover) to minimize battery.
+     * - Maintains a 0.5s rolling pre-roll flushed into KWS on speech onset so "Hey EchoFlow" is never clipped.
+     * - Maintains a 1.2s post-speech hangover so Zipformer's chunk lookahead finishes decoding the final word.
+     * - Parks KWS completely during extended silence to minimize battery usage.
      */
     fun feedAudioAndSpotCommand(
         samples: FloatArray,
@@ -169,27 +181,81 @@ class SherpaVoiceEngine(private val context: Context) {
             }
         }
 
-        if (!speechActive && !localVad.isSpeechDetected()) {
+        val isSpeakingNow = speechActive || localVad.isSpeechDetected()
+
+        if (isSpeakingNow) {
+            if (!kwsActive) {
+                // Transition idle -> active: flush 0.5s pre-roll so leading wake word syllables aren't lost
+                val preRoll = snapshotPreRoll()
+                if (preRoll.isNotEmpty()) {
+                    localStream.acceptWaveform(preRoll, SAMPLE_RATE)
+                }
+                kwsActive = true
+            }
+            kwsHangoverRemaining = KWS_HANGOVER_SAMPLES
+        } else if (kwsActive) {
+            kwsHangoverRemaining -= sampleCount
+            if (kwsHangoverRemaining <= 0) {
+                // End of speech + hangover window: push short silence tail to flush Zipformer lookahead,
+                // decode any final keyword, then reset KWS stream for low-power idle.
+                localStream.acceptWaveform(FloatArray(TAIL_PAD_SAMPLES), SAMPLE_RATE)
+                val finalMatch = decodeKws(localSpotter, localStream)
+                localSpotter.reset(localStream)
+                kwsActive = false
+                kwsHangoverRemaining = 0
+                appendToPreRoll(samples, sampleCount)
+                return false to finalMatch
+            }
+        } else {
+            // Pure silence: store in rolling pre-roll only, zero KWS CPU usage
+            appendToPreRoll(samples, sampleCount)
             return false to null
         }
 
         val chunk = if (sampleCount == samples.size) samples else samples.copyOf(sampleCount)
         localStream.acceptWaveform(chunk, SAMPLE_RATE)
+        appendToPreRoll(samples, sampleCount)
 
-        var matchedCommand: VoiceCommand? = null
-        while (localSpotter.isReady(localStream)) {
-            localSpotter.decode(localStream)
-            val result = localSpotter.getResult(localStream)
+        val matchedCommand = decodeKws(localSpotter, localStream)
+        if (matchedCommand != null) {
+            kwsActive = false
+            kwsHangoverRemaining = 0
+        }
+        return isSpeakingNow to matchedCommand
+    }
+
+    private fun decodeKws(spotter: KeywordSpotter, stream: OnlineStream): VoiceCommand? {
+        while (spotter.isReady(stream)) {
+            spotter.decode(stream)
+            val result = spotter.getResult(stream)
             if (result.keyword.isNotBlank()) {
+                Log.i(TAG, "KWS spotted raw keyword: '${result.keyword}'")
                 val cmd = VoiceCommandClassifier.classify(result.keyword)
                 if (cmd != null) {
-                    matchedCommand = cmd
-                    localSpotter.reset(localStream)
-                    break
+                    spotter.reset(stream)
+                    return cmd
                 }
             }
         }
-        return true to matchedCommand
+        return null
+    }
+
+    private fun appendToPreRoll(samples: FloatArray, count: Int) {
+        for (i in 0 until count) {
+            preRollRing[preRollWritePos] = samples[i]
+            preRollWritePos = (preRollWritePos + 1) % PRE_ROLL_SAMPLES
+            if (preRollFilled < PRE_ROLL_SAMPLES) preRollFilled++
+        }
+    }
+
+    private fun snapshotPreRoll(): FloatArray {
+        if (preRollFilled == 0) return FloatArray(0)
+        val out = FloatArray(preRollFilled)
+        val start = (preRollWritePos - preRollFilled + PRE_ROLL_SAMPLES) % PRE_ROLL_SAMPLES
+        for (i in 0 until preRollFilled) {
+            out[i] = preRollRing[(start + i) % PRE_ROLL_SAMPLES]
+        }
+        return out
     }
 
     /**
@@ -216,6 +282,10 @@ class SherpaVoiceEngine(private val context: Context) {
 
     fun resetVadAndKws() = synchronized(lock) {
         vadAccCount = 0
+        kwsActive = false
+        kwsHangoverRemaining = 0
+        preRollWritePos = 0
+        preRollFilled = 0
         runCatching { vad?.reset() }
         val spotter = keywordSpotter
         val stream = kwsStream
@@ -274,8 +344,12 @@ class SherpaVoiceEngine(private val context: Context) {
     }
 
     companion object {
+        private const val TAG = "EchoFlowVoice"
         const val SAMPLE_RATE = 16_000
         const val VAD_WINDOW_SIZE = 512
+        const val PRE_ROLL_SAMPLES = 8_000         // 0.50s pre-roll
+        const val KWS_HANGOVER_SAMPLES = 19_200    // 1.20s post-speech hangover
+        const val TAIL_PAD_SAMPLES = 6_400         // 0.40s zero tail pad for Zipformer lookahead
         // At least 0.6s of audio required for a meaningful speaker embedding
         const val MIN_SPEAKER_SAMPLES = 9_600
         // ~2.4 seconds full utterance window (0.8s pre-roll + command body) for low EER verification

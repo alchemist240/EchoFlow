@@ -103,67 +103,77 @@ class EchoFlowAccessibilityService : AccessibilityService() {
             val appLabel = resolveAppLabel(activePackage)
 
             // Guardrail Layer 3: OS-level AccessibilityService.takeScreenshot() respecting FLAG_SECURE
-            takeScreenshot(
-                Display.DEFAULT_DISPLAY,
-                mainExecutor,
-                object : TakeScreenshotCallback {
-                    override fun onSuccess(screenshot: ScreenshotResult) {
-                        val softwareBitmap = try {
-                            val hardwareBuffer = screenshot.hardwareBuffer
-                            try {
-                                val wrapped = Bitmap.wrapHardwareBuffer(hardwareBuffer, screenshot.colorSpace)
-                                wrapped?.copy(Bitmap.Config.ARGB_8888, false)
-                            } finally {
-                                hardwareBuffer.close()
-                            }
-                        } catch (_: Throwable) {
-                            null
-                        }
-
-                        if (softwareBitmap == null) {
-                            vibrateBlocked()
-                            captureOverlay?.showBlockedRefusal("FLAG_SECURE WINDOW")
-                            EchoFlowRuntimeState.update {
-                                it.copy(lastEventMessage = "Screen capture blocked or unavailable on protected window")
-                            }
-                            return
-                        }
-
-                        // Screenshot is already safely captured; launch MindSpace/Gemini sci-fi edge-to-center glow
-                        captureOverlay?.showCaptureSuccess(appLabel)
-
-                        scope.launch {
-                            val processor = ScreenCaptureProcessor(applicationContext, app.captureRepository)
-                            val result = processor.processAndEnqueue(
-                                fullBitmap = softwareBitmap,
-                                sourceAppLabel = appLabel
-                            )
-                            softwareBitmap.recycle()
-
-                            result.onSuccess { uuid ->
-                                EchoFlowRuntimeState.update {
-                                    it.copy(lastEventMessage = "Screen saved to Pictures/EchoFlow & queued ($appLabel · $uuid)")
+            try {
+                takeScreenshot(
+                    Display.DEFAULT_DISPLAY,
+                    mainExecutor,
+                    object : TakeScreenshotCallback {
+                        override fun onSuccess(screenshot: ScreenshotResult) {
+                            val softwareBitmap = try {
+                                val hardwareBuffer = screenshot.hardwareBuffer
+                                try {
+                                    val wrapped = Bitmap.wrapHardwareBuffer(hardwareBuffer, screenshot.colorSpace)
+                                    wrapped?.copy(Bitmap.Config.ARGB_8888, false)
+                                } finally {
+                                    hardwareBuffer.close()
                                 }
-                            }.onFailure { err ->
+                            } catch (_: Throwable) {
+                                null
+                            }
+
+                            if (softwareBitmap == null) {
                                 vibrateBlocked()
+                                captureOverlay?.showBlockedRefusal("FLAG_SECURE WINDOW")
                                 EchoFlowRuntimeState.update {
-                                    it.copy(lastEventMessage = "Screen capture processing failed: ${err.message}")
+                                    it.copy(lastEventMessage = "Screen capture blocked or unavailable on protected window")
+                                }
+                                return
+                            }
+
+                            // Screenshot is already safely captured; launch MindSpace/Gemini sci-fi edge-to-center glow
+                            captureOverlay?.showCaptureSuccess(appLabel)
+
+                            scope.launch {
+                                val processor = ScreenCaptureProcessor(applicationContext, app.captureRepository)
+                                val result = processor.processAndEnqueue(
+                                    fullBitmap = softwareBitmap,
+                                    sourceAppLabel = appLabel
+                                )
+                                softwareBitmap.recycle()
+
+                                result.onSuccess { uuid ->
+                                    EchoFlowRuntimeState.update {
+                                        it.copy(lastEventMessage = "Screen saved to Pictures/EchoFlow & queued ($appLabel · $uuid)")
+                                    }
+                                }.onFailure { err ->
+                                    vibrateBlocked()
+                                    EchoFlowRuntimeState.update {
+                                        it.copy(lastEventMessage = "Screen capture processing failed: ${err.message}")
+                                    }
                                 }
                             }
                         }
-                    }
 
-                    override fun onFailure(errorCode: Int) {
-                        vibrateBlocked()
-                        captureOverlay?.showBlockedRefusal("OS SECURITY POLICY")
-                        EchoFlowRuntimeState.update {
-                            it.copy(
-                                lastEventMessage = "Screen capture refused by Android security policy (code $errorCode)"
-                            )
+                        override fun onFailure(errorCode: Int) {
+                            vibrateBlocked()
+                            captureOverlay?.showBlockedRefusal("OS SECURITY POLICY")
+                            EchoFlowRuntimeState.update {
+                                it.copy(
+                                    lastEventMessage = "Screen capture refused by Android security policy (code $errorCode)"
+                                )
+                            }
                         }
                     }
+                )
+            } catch (e: SecurityException) {
+                vibrateBlocked()
+                captureOverlay?.showBlockedRefusal("RE-ENABLE ACCESSIBILITY")
+                EchoFlowRuntimeState.update {
+                    it.copy(
+                        lastEventMessage = "Toggle EchoFlow Accessibility Service OFF & ON once to grant screenshot capability."
+                    )
                 }
-            )
+            }
         }
     }
 

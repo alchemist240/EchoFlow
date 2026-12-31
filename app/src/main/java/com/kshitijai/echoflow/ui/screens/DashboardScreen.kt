@@ -161,6 +161,19 @@ fun DashboardScreen(
                                 text = liveStatus.lastEventMessage,
                                 style = MaterialTheme.typography.bodySmall
                             )
+                            if (liveStatus.isListening) {
+                                Spacer(Modifier.height(2.dp))
+                                Text(
+                                    text = when {
+                                        liveStatus.isRecordingAudio -> "Red dot = Recording active"
+                                        liveStatus.isMicSilenced -> "Gray dot = Mic switch OFF (~0% CPU)"
+                                        liveStatus.isSpeechDetected -> "Green dot = Speech heard (checking command)"
+                                        else -> "Amber dot = Listening offline (safe to minimize app)"
+                                    },
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = ObsidianColors.TextMuted
+                                )
+                            }
                         }
                         StatusDot(
                             color = when {

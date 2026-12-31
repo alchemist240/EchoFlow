@@ -79,6 +79,7 @@ private enum class EchoFlowTab(
 @Composable
 fun EchoFlowRoot(
     onRelock: () -> Unit,
+    onMinimizeForCapture: () -> Unit = {},
     viewModel: EchoFlowViewModel = viewModel()
 ) {
     val navController = rememberNavController()
@@ -199,7 +200,10 @@ fun EchoFlowRoot(
                         delayedCountdown = delayedCountdown,
                         onToggleListening = viewModel::toggleListening,
                         onToggleManualRecording = viewModel::toggleManualRecording,
-                        onTestScreenCapture = { viewModel.triggerDelayedScreenCapture(3) },
+                        onTestScreenCapture = {
+                            onMinimizeForCapture()
+                            viewModel.triggerDelayedScreenCapture(2)
+                        },
                         onPreviewSciFiGlow = viewModel::previewSciFiCaptureGlow,
                         onRetrySync = viewModel::retryAndSyncQueue,
                         onNavigateToEnrollment = { navController.navigate(EchoFlowTab.ENROLLMENT.route) },

@@ -45,6 +45,7 @@ class MainActivity : FragmentActivity() {
     private var isUnlocked by mutableStateOf(false)
     private var lockError by mutableStateOf<String?>(null)
     private var promptShowing = false
+    private var backgroundedAtMs: Long = 0L
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -59,10 +60,15 @@ class MainActivity : FragmentActivity() {
         setContent {
             EchoFlowTheme {
                 if (isUnlocked) {
-                    EchoFlowRoot(onRelock = {
-                        isUnlocked = false
-                        authenticateUser()
-                    })
+                    EchoFlowRoot(
+                        onRelock = {
+                            isUnlocked = false
+                            authenticateUser()
+                        },
+                        onMinimizeForCapture = {
+                            moveTaskToBack(true)
+                        }
+                    )
                 } else {
                     Box(
                         modifier = Modifier
@@ -131,6 +137,10 @@ class MainActivity : FragmentActivity() {
 
     override fun onStart() {
         super.onStart()
+        if (isUnlocked && backgroundedAtMs > 0L && (System.currentTimeMillis() - backgroundedAtMs) >= RELOCK_GRACE_MS) {
+            isUnlocked = false
+        }
+        backgroundedAtMs = 0L
         if (!isUnlocked && !promptShowing) {
             authenticateUser()
         }
@@ -138,10 +148,15 @@ class MainActivity : FragmentActivity() {
 
     override fun onStop() {
         super.onStop()
-        // Re-lock whenever app leaves foreground for strong privacy posture
-        if (!isChangingConfigurations) {
-            isUnlocked = false
+        // Re-lock after a 2-minute away grace window so quick app switching stays seamless
+        // while still protecting the vault when unattended (manual Lock button locks immediately).
+        if (!isChangingConfigurations && isUnlocked) {
+            backgroundedAtMs = System.currentTimeMillis()
         }
+    }
+
+    companion object {
+        private const val RELOCK_GRACE_MS = 120_000L
     }
 
     private fun authenticateUser() {
