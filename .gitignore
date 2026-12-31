@@ -19,6 +19,10 @@ keystore.properties
 app/libs/*.aar
 app/src/main/assets/models/
 
+# Local personal master handbook (not pushed to GitHub)
+master/
+docs/handbook/
+
 # IDE & OS
 .idea/
 *.iml

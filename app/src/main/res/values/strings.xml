@@ -1,6 +1,5 @@
 <resources>
     <string name="app_name">EchoFlow</string>
     <string name="qs_tile_label">EchoFlow Listen</string>
-    <string name="accessibility_service_label">EchoFlow Screen Guard &amp; Capture</string>
-    <string name="accessibility_service_description">Enables voiceprint-triggered on-demand screen analysis for EchoLog while blocking sensitive banking, UPI, password manager, and authenticator apps.</string>
+    <string name="share_capture_label">Analyze with EchoFlow</string>
 </resources>

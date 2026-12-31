@@ -26,9 +26,10 @@ import androidx.core.app.NotificationCompat
 import com.kshitijai.echoflow.EchoFlowApp
 import com.kshitijai.echoflow.MainActivity
 import com.kshitijai.echoflow.R
+import com.kshitijai.echoflow.assistant.EchoFlowVoiceInteractionService
 import com.kshitijai.echoflow.audio.AacM4aRecorder
 import com.kshitijai.echoflow.audio.PcmRingBuffer
-import com.kshitijai.echoflow.screen.EchoFlowAccessibilityService
+import com.kshitijai.echoflow.screen.RecentScreenshotGrabber
 import com.kshitijai.echoflow.voice.SherpaVoiceEngine
 import com.kshitijai.echoflow.voice.VoiceCommand
 import com.kshitijai.echoflow.voice.VoiceprintMatcher
@@ -66,6 +67,7 @@ class EchoFlowListeningService : Service() {
     private var voiceThread: Thread? = null
     private var activeRecorder: AacM4aRecorder? = null
     private var lastTriggerTimestampMs: Long = 0L
+    private lateinit var recentScreenshotGrabber: RecentScreenshotGrabber
 
     private val recordingCallback = object : AudioManager.AudioRecordingCallback() {
         override fun onRecordingConfigChanged(configs: MutableList<AudioRecordingConfiguration>?) {
@@ -97,6 +99,10 @@ class EchoFlowListeningService : Service() {
         super.onCreate()
         audioManager = getSystemService(Context.AUDIO_SERVICE) as AudioManager
         notificationManager = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        recentScreenshotGrabber = RecentScreenshotGrabber(
+            applicationContext,
+            (application as EchoFlowApp).captureRepository
+        )
         ensureNotificationChannel()
     }
 
@@ -397,7 +403,7 @@ class EchoFlowListeningService : Service() {
         )
         activeRecorder = recorder
         recorder.start()
-        EchoFlowAccessibilityService.instance?.showRecordingStartedOverlay()
+        EchoFlowVoiceInteractionService.instance?.showRecordingStartedOverlay()
 
         EchoFlowRuntimeState.update {
             it.copy(
@@ -417,7 +423,7 @@ class EchoFlowListeningService : Service() {
         val recorder = activeRecorder ?: return
         val elapsedSec = EchoFlowRuntimeState.status.value.recordingDurationSeconds
         activeRecorder = null
-        EchoFlowAccessibilityService.instance?.showRecordingStoppedOverlay(elapsedSec)
+        EchoFlowVoiceInteractionService.instance?.showRecordingStoppedOverlay(elapsedSec)
         serviceScope.launch(Dispatchers.IO) {
             recorder.stopAndAwait()
             EchoFlowRuntimeState.update {
@@ -432,24 +438,46 @@ class EchoFlowListeningService : Service() {
     }
 
     private fun triggerScreenCapture(triggeredByVoice: Boolean) {
-        val accessibility = EchoFlowAccessibilityService.instance
-        if (accessibility == null) {
-            vibrateRejected()
+        // Option 1: Pure hands-free Android Digital Assistant API (VoiceInteractionService)
+        val assistant = EchoFlowVoiceInteractionService.instance
+        if (assistant != null) {
             EchoFlowRuntimeState.update {
-                it.copy(lastEventMessage = "Enable EchoFlow Accessibility Service in Settings for screen capture")
+                it.copy(
+                    assistantConnected = true,
+                    lastEventMessage = if (triggeredByVoice) {
+                        "Voiceprint verified — capturing via Digital Assistant..."
+                    } else {
+                        "Capturing screen via Digital Assistant..."
+                    }
+                )
             }
-            return
+            if (assistant.triggerScreenCapture()) {
+                return
+            }
         }
+
+        // Option 2B Fallback: Grab fresh 3-finger screenshot from MediaStore (zero Assistant or Accessibility required!)
         EchoFlowRuntimeState.update {
-            it.copy(
-                lastEventMessage = if (triggeredByVoice) {
-                    "Voiceprint verified — capturing screen..."
-                } else {
-                    "Capturing screen..."
-                }
-            )
+            it.copy(lastEventMessage = "Assistant inactive — checking for fresh 3-finger screenshot...")
         }
-        accessibility.requestScreenCapture()
+        serviceScope.launch {
+            val result = recentScreenshotGrabber.grabLatestAndEnqueue()
+            result.onSuccess { uuid ->
+                vibrateAccepted()
+                EchoFlowRuntimeState.update {
+                    it.copy(lastEventMessage = "Analyzed latest 3-finger screenshot & queued ($uuid)")
+                }
+            }.onFailure { err ->
+                vibrateRejected()
+                EchoFlowRuntimeState.update {
+                    it.copy(
+                        lastEventMessage = err.message
+                            ?: "Set EchoFlow as Default Assistant or swipe 3 fingers + Share -> EchoFlow"
+                    )
+                }
+            }
+            refreshNotification()
+        }
     }
 
     private fun stopListeningAndSelf() {

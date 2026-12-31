@@ -1,8 +1,14 @@
 package com.kshitijai.echoflow.ui.screens
 
+import android.Manifest
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.net.Uri
+import android.os.Build
 import android.provider.Settings
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.content.ContextCompat
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -58,6 +64,21 @@ fun SettingsScreen(
 ) {
     val context = LocalContext.current
     var newPackageInput by remember { mutableStateOf("") }
+    val mediaPermission = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+        Manifest.permission.READ_MEDIA_IMAGES
+    } else {
+        Manifest.permission.READ_EXTERNAL_STORAGE
+    }
+    var hasMediaPermission by remember {
+        mutableStateOf(
+            ContextCompat.checkSelfPermission(context, mediaPermission) == PackageManager.PERMISSION_GRANTED
+        )
+    }
+    val mediaPermissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        hasMediaPermission = granted
+    }
     val effectivePackages = remember(vault.customBlockedPackages, vault.removedDefaultBlockedPackages) {
         SensitivePackageBlocklist.effectiveBlocklist(
             customAdded = vault.customBlockedPackages,
@@ -112,7 +133,7 @@ fun SettingsScreen(
             }
         }
 
-        // OxygenOS 16 / Android 15 Setup Checklist
+        // Zero-Accessibility Capture Modes & OxygenOS 16 Readiness
         item {
             Card(
                 colors = CardDefaults.cardColors(containerColor = ObsidianColors.SurfaceCard),
@@ -125,33 +146,50 @@ fun SettingsScreen(
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     Text(
-                        text = "Android / OxygenOS 16 Readiness",
+                        text = "Zero-Accessibility Capture Setup (GPay-Safe)",
                         style = MaterialTheme.typography.titleMedium
                     )
                     Text(
-                        text = "Configure these system toggles once so background voiceprint listening and silent screen capture stay rock-solid on OnePlus Nord 6 (or any Android phone).",
+                        text = "EchoFlow no longer uses Android Accessibility Service, so Google Pay & Indian UPI apps never flag it. Pick Option 1 for pure hands-free capture, or keep Gemini and use Option 2 anytime.",
                         style = MaterialTheme.typography.bodySmall
                     )
 
                     ChecklistRow(
-                        title = "Accessibility Screen Service",
-                        subtitle = if (liveStatus.accessibilityConnected) {
-                            "Connected — takeScreenshot() & blocklist active"
+                        title = "Option 1 · Default Digital Assistant",
+                        subtitle = if (liveStatus.assistantConnected) {
+                            "Active — hands-free voice capture + 120 FPS global glow ready!"
                         } else {
-                            "Required for on-demand screen capture"
+                            "Pick EchoFlow + enable \"Use screenshot\" & \"Use text from screen\""
                         },
                         actionLabel = "Open",
                         onAction = {
-                            context.startActivity(
-                                Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)
-                                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                            )
+                            val voiceIntent = Intent(Settings.ACTION_VOICE_INPUT_SETTINGS)
+                                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                            val fallback = Intent(Settings.ACTION_MANAGE_DEFAULT_APPS_SETTINGS)
+                                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                            runCatching { context.startActivity(voiceIntent) }
+                                .onFailure { runCatching { context.startActivity(fallback) } }
+                        }
+                    )
+
+                    ChecklistRow(
+                        title = "Option 2 · 3-Finger Screenshot + Voice",
+                        subtitle = if (hasMediaPermission) {
+                            "Granted — swipe 3 fingers & say \"EchoFlow, capture\" (or tap Share → EchoFlow)"
+                        } else {
+                            "Optional: allows voice grab of fresh 3-finger screenshots while Gemini stays default"
+                        },
+                        actionLabel = if (hasMediaPermission) null else "Grant",
+                        onAction = if (hasMediaPermission) {
+                            null
+                        } else {
+                            { mediaPermissionLauncher.launch(mediaPermission) }
                         }
                     )
 
                     ChecklistRow(
                         title = "Battery & Background Activity",
-                        subtitle = "Set to Unrestricted / Allow background activity",
+                        subtitle = "Set to Allow all background activity · Manage app if unused OFF",
                         actionLabel = "App Info",
                         onAction = {
                             val intent = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
@@ -281,13 +319,13 @@ fun SettingsScreen(
             ) {
                 Column(modifier = Modifier.padding(16.dp)) {
                     Text(
-                        text = "Kshitij AI · EchoFlow v1.1",
+                        text = "Kshitij AI · EchoFlow v2.0 (Zero-Accessibility)",
                         style = MaterialTheme.typography.titleMedium,
                         color = ObsidianColors.Amber
                     )
                     Spacer(Modifier.height(4.dp))
                     Text(
-                        text = "Personal voiceprint-locked sensory companion engineered for Kshitij. Connected to EchoLog PWA & Dvyra v2 with zero secrets in APK, Tink StrongBox/TEE encryption, and local-first media privacy.",
+                        text = "Personal voiceprint-locked sensory companion engineered for Kshitij. Uses Android's official Digital Assistant API (Option 1) + Share/3-Finger fallback (Option 2) with zero Accessibility Service, Tink StrongBox/TEE encryption, and local-first privacy.",
                         style = MaterialTheme.typography.bodySmall
                     )
                 }

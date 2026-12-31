@@ -17,6 +17,11 @@
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.VIBRATE" />
     <uses-permission android:name="android.permission.USE_BIOMETRIC" />
+    <!-- Optional for Option 2B (3-finger screenshot + voice grab fallback when Google is Default Assistant) -->
+    <uses-permission android:name="android.permission.READ_MEDIA_IMAGES" />
+    <uses-permission
+        android:name="android.permission.READ_EXTERNAL_STORAGE"
+        android:maxSdkVersion="32" />
 
     <application
         android:name=".EchoFlowApp"
@@ -59,6 +64,22 @@
             </intent-filter>
         </activity>
 
+        <!-- Option 2A: Zero-Permission "Share -> EchoFlow" screenshot/image capture receiver -->
+        <activity
+            android:name=".screen.ShareCaptureActivity"
+            android:excludeFromRecents="true"
+            android:exported="true"
+            android:label="@string/share_capture_label"
+            android:noHistory="true"
+            android:taskAffinity=""
+            android:theme="@style/Theme.EchoFlow.Trampoline">
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="image/*" />
+            </intent-filter>
+        </activity>
+
         <!-- User-initiated microphone foreground service (Android 14/15/16 compliant) -->
         <service
             android:name=".service.EchoFlowListeningService"
@@ -80,18 +101,37 @@
                 android:value="true" />
         </service>
 
-        <!-- On-demand Screen Capture + 3-Layer Sensitive App Guardrail -->
+        <!-- Option 1: Official Android Digital Assistant API (replaces AccessibilityService completely so GPay never blocks!) -->
         <service
-            android:name=".screen.EchoFlowAccessibilityService"
-            android:exported="false"
-            android:label="@string/accessibility_service_label"
-            android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
+            android:name=".assistant.EchoFlowVoiceInteractionService"
+            android:exported="true"
+            android:label="@string/app_name"
+            android:permission="android.permission.BIND_VOICE_INTERACTION">
             <intent-filter>
-                <action android:name="android.accessibilityservice.AccessibilityService" />
+                <action android:name="android.service.voice.VoiceInteractionService" />
             </intent-filter>
             <meta-data
-                android:name="android.accessibilityservice"
-                android:resource="@xml/accessibility_service_config" />
+                android:name="android.voice_interaction"
+                android:resource="@xml/voice_interaction_service" />
+        </service>
+
+        <service
+            android:name=".assistant.EchoFlowVoiceInteractionSessionService"
+            android:exported="true"
+            android:permission="android.permission.BIND_VOICE_INTERACTION" />
+
+        <service
+            android:name=".assistant.EchoFlowRecognitionService"
+            android:exported="true"
+            android:label="@string/app_name"
+            android:permission="android.permission.BIND_VOICE_RECOGNITION">
+            <intent-filter>
+                <action android:name="android.speech.RecognitionService" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+            <meta-data
+                android:name="android.speech"
+                android:resource="@xml/recognition_service" />
         </service>
 
     </application>

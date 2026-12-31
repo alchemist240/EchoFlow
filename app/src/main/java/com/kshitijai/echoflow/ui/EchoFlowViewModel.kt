@@ -4,11 +4,12 @@ import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.kshitijai.echoflow.EchoFlowApp
+import com.kshitijai.echoflow.assistant.EchoFlowVoiceInteractionService
 import com.kshitijai.echoflow.data.api.ConnectionTestResult
 import com.kshitijai.echoflow.data.api.PairingQrPayload
 import com.kshitijai.echoflow.data.db.PendingCaptureEntity
-import com.kshitijai.echoflow.screen.EchoFlowAccessibilityService
 import com.kshitijai.echoflow.screen.OverlayAnimationStyle
+import com.kshitijai.echoflow.screen.RecentScreenshotGrabber
 import com.kshitijai.echoflow.security.VaultState
 import com.kshitijai.echoflow.service.EchoFlowListeningService
 import com.kshitijai.echoflow.service.EchoFlowLiveStatus
@@ -71,19 +72,24 @@ class EchoFlowViewModel(application: Application) : AndroidViewModel(application
 
     // --- Dashboard Actions ---
 
+    fun refreshAssistantStatus() {
+        val active = EchoFlowVoiceInteractionService.isDefaultAssistantActive(app)
+        EchoFlowRuntimeState.update { it.copy(assistantConnected = active) }
+    }
+
     fun previewSciFiCaptureGlow() {
-        val accessibility = EchoFlowAccessibilityService.instance
-        if (accessibility != null) {
-            accessibility.previewCaptureAnimation()
+        val assistant = EchoFlowVoiceInteractionService.instance
+        if (assistant != null) {
+            assistant.previewCaptureOverlay()
         } else {
             _inAppPreviewEvent.value = System.currentTimeMillis() to OverlayAnimationStyle.SCREEN_CAPTURED
         }
     }
 
     fun previewRecordingGlow() {
-        val accessibility = EchoFlowAccessibilityService.instance
-        if (accessibility != null) {
-            accessibility.previewRecordingAnimation()
+        val assistant = EchoFlowVoiceInteractionService.instance
+        if (assistant != null) {
+            assistant.previewRecordingOverlay()
         } else {
             _inAppPreviewEvent.value = System.currentTimeMillis() to OverlayAnimationStyle.RECORDING_STARTED
         }
@@ -129,12 +135,26 @@ class EchoFlowViewModel(application: Application) : AndroidViewModel(application
         }
     }
 
-    fun triggerDelayedScreenCapture(delaySeconds: Int = 3) {
+    fun triggerDelayedScreenCapture(delaySeconds: Int = 2) {
         if (_delayedCaptureCountdown.value != null) return
-        val accessibility = EchoFlowAccessibilityService.instance
-        if (accessibility == null) {
-            EchoFlowRuntimeState.update {
-                it.copy(lastEventMessage = "Enable EchoFlow Accessibility Service in Privacy Settings first")
+        val assistant = EchoFlowVoiceInteractionService.instance
+        if (assistant == null) {
+            // Option 2B fallback: try grabbing a fresh 3-finger screenshot right now
+            viewModelScope.launch {
+                val grabber = RecentScreenshotGrabber(app, app.captureRepository)
+                grabber.grabLatestAndEnqueue()
+                    .onSuccess { uuid ->
+                        EchoFlowRuntimeState.update {
+                            it.copy(lastEventMessage = "Grabbed latest 3-finger screenshot & queued ($uuid)")
+                        }
+                    }
+                    .onFailure {
+                        EchoFlowRuntimeState.update {
+                            it.copy(
+                                lastEventMessage = "Set EchoFlow as Default Digital Assistant in Security tab (or swipe 3 fingers + Share → EchoFlow)"
+                            )
+                        }
+                    }
             }
             return
         }
@@ -144,7 +164,7 @@ class EchoFlowViewModel(application: Application) : AndroidViewModel(application
                 delay(1000L)
             }
             _delayedCaptureCountdown.value = null
-            EchoFlowAccessibilityService.instance?.requestScreenCapture()
+            EchoFlowVoiceInteractionService.instance?.triggerScreenCapture()
         }
     }
 

@@ -89,6 +89,10 @@ fun EchoFlowRoot(
     val delayedCountdown by viewModel.delayedCaptureCountdown.collectAsStateWithLifecycle()
     val inAppPreviewEvent by viewModel.inAppPreviewEvent.collectAsStateWithLifecycle()
 
+    androidx.compose.runtime.LaunchedEffect(currentRoute) {
+        viewModel.refreshAssistantStatus()
+    }
+
     Box(modifier = Modifier.fillMaxSize()) {
         Scaffold(
             containerColor = ObsidianColors.Background,
@@ -193,7 +197,9 @@ fun EchoFlowRoot(
                         onToggleListening = viewModel::toggleListening,
                         onToggleManualRecording = viewModel::toggleManualRecording,
                         onTestScreenCapture = {
-                            onMinimizeForCapture()
+                            if (liveStatus.assistantConnected) {
+                                onMinimizeForCapture()
+                            }
                             viewModel.triggerDelayedScreenCapture(2)
                         },
                         onPreviewSciFiGlow = viewModel::previewSciFiCaptureGlow,

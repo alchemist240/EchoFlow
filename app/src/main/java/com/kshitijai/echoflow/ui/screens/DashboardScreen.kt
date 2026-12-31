@@ -209,8 +209,8 @@ fun DashboardScreen(
                             modifier = Modifier.weight(1f)
                         )
                         StatusChip(
-                            label = if (liveStatus.accessibilityConnected) "Screen Ready" else "Screen Off",
-                            ok = liveStatus.accessibilityConnected,
+                            label = if (liveStatus.assistantConnected) "Assistant Ready" else "Share / 3-Finger",
+                            ok = true,
                             modifier = Modifier.weight(1f)
                         )
                     }
@@ -274,7 +274,11 @@ fun DashboardScreen(
                     )
                     Spacer(Modifier.height(4.dp))
                     Text(
-                        text = "Test Record captures 16 kHz .m4a directly. Test Capture waits 3s so you can switch to another app before taking a screenshot.",
+                        text = if (liveStatus.assistantConnected) {
+                            "Test Record captures 16 kHz .m4a. Test Capture minimizes EchoFlow and triggers Digital Assistant capture (zero Accessibility!)."
+                        } else {
+                            "Test Record captures 16 kHz .m4a. Test Capture grabs your latest 3-finger screenshot (or set EchoFlow as Default Assistant in Security tab for pure hands-free)."
+                        },
                         style = MaterialTheme.typography.bodySmall
                     )
                     Spacer(Modifier.height(12.dp))

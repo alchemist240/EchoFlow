@@ -3,7 +3,10 @@
 ## 1. Overview
 **EchoFlow** (`com.kshitijai.echoflow`) is a native Kotlin + Jetpack Compose Android companion APK for **EchoLog** (`https://echo-log-livid.vercel.app`). It acts as a hands-free, voiceprint-locked sensory capture companion for:
 1. **On-Demand Audio Recording (1–15+ min):** Records 16 kHz mono AAC-LC `.m4a` (`audio/mp4`, 48–64 kbps, auto-split <= 24 MB), uploads via EchoLog's 2-step signed URL pipeline, triggers EchoLog transcription + summary under today's local date, and deletes local audio only after a confirmed `200 OK` ACK.
-2. **On-Demand Screen Analysis:** Silently captures the active screen via `AccessibilityService.takeScreenshot()` (subject to 3-layer security guardrails), saves full-res PNG/WebP locally to `Pictures/EchoFlow/` via Scoped Storage `MediaStore`, logs `localCaptureUuid -> mediaStoreId` in Room, and sends a transient `<= 1024px` WebP + tiny `~12 KB` WebP thumbnail (+ optional ML Kit OCR text hint) to EchoLog.
+2. **On-Demand Screen Analysis (Zero Accessibility Service — GPay-Safe):**
+   - **Option 1 (Primary — Digital Assistant API):** Uses Android's official `VoiceInteractionService` + `VoiceInteractionSession` (`onHandleAssist` + `onHandleScreenshot`), which natively respects OS `FLAG_SECURE`, extracts foreground package & Chrome URL (`AssistContent.webUri`), enforces the 45+ sensitive app blocklist, and renders the 120 FPS Doctor Strange Mandala inside Android's official assistant window (zero `AccessibilityService`, zero `SYSTEM_ALERT_WINDOW`).
+   - **Option 2 (Universal Fallback — Works When Gemini Is Default Assistant):** Supports 1-tap `Share → EchoFlow` (`ShareCaptureActivity`, `ACTION_SEND` `image/*`) AND 3-finger screenshot + voice grab (`RecentScreenshotGrabber` matching fresh screenshots ≤ 45s in `MediaStore`).
+   - Full-res PNG saved locally to `Pictures/EchoFlow/` via Scoped Storage `MediaStore`, `localCaptureUuid -> mediaStoreId` logged in Room, and transient `<= 1024px` WebP + `~12 KB` WebP thumbnail (+ ML Kit OCR hint) sent to EchoLog.
 
 ---
 

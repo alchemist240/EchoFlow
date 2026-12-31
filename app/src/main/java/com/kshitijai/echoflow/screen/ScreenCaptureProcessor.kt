@@ -87,6 +87,59 @@ class ScreenCaptureProcessor(
         }
     }
 
+    /**
+     * Option 2B path: Processes an existing native screenshot from MediaStore without duplicating
+     * the full-resolution image in Gallery, linking its existing mediaStoreId for "Open in Gallery".
+     */
+    suspend fun processExistingMediaStoreImage(
+        fullBitmap: Bitmap,
+        existingMediaStoreId: Long,
+        displayName: String,
+        sourceAppLabel: String = "Screenshot",
+        sourceUrl: String? = null
+    ): Result<String> = withContext(Dispatchers.IO) {
+        return@withContext runCatching {
+            val localCaptureUuid = CaptureValidators.generateLocalCaptureUuid()
+            val queueDir = File(context.cacheDir, "screen_queue").apply { mkdirs() }
+            val resizedBitmap = scaleToMaxDimension(fullBitmap, MAX_UPLOAD_DIMENSION)
+            val thumbBitmap = scaleToMaxDimension(resizedBitmap, THUMB_DIMENSION)
+
+            val fullWebpBytes = compressWebpWithinLimit(
+                bitmap = resizedBitmap,
+                initialQuality = 82,
+                minQuality = 45,
+                maxBytes = MAX_UPLOAD_WEBP_BYTES
+            )
+            val thumbWebpBytes = compressWebpWithinLimit(
+                bitmap = thumbBitmap,
+                initialQuality = 60,
+                minQuality = 20,
+                maxBytes = TARGET_THUMB_WEBP_BYTES
+            )
+
+            val resizedFile = File(queueDir, "${localCaptureUuid}_full.webp")
+            val thumbFile = File(queueDir, "${localCaptureUuid}_thumb.webp")
+            FileOutputStream(resizedFile).use { it.write(fullWebpBytes) }
+            FileOutputStream(thumbFile).use { it.write(thumbWebpBytes) }
+
+            val ocrHint = extractOcrTextBestEffort(resizedBitmap)
+
+            if (thumbBitmap !== resizedBitmap) thumbBitmap.recycle()
+            if (resizedBitmap !== fullBitmap) resizedBitmap.recycle()
+
+            captureRepository.enqueueScreenCapture(
+                localCaptureUuid = localCaptureUuid,
+                mediaStoreId = existingMediaStoreId,
+                displayName = displayName,
+                resizedWebpFile = resizedFile,
+                thumbnailWebpFile = thumbFile,
+                sourceAppLabel = sourceAppLabel,
+                sourceUrl = sourceUrl,
+                extractedTextHint = ocrHint
+            )
+        }
+    }
+
     private fun saveFullResToMediaStore(bitmap: Bitmap, displayName: String): Long {
         val resolver = context.contentResolver
         val values = ContentValues().apply {
