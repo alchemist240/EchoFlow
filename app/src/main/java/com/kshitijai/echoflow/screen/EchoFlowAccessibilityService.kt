@@ -65,7 +65,19 @@ class EchoFlowAccessibilityService : AccessibilityService() {
     }
 
     fun previewCaptureAnimation() {
-        captureOverlay?.showCaptureSuccess("Kshitij AI")
+        captureOverlay?.showCaptureSuccess("Chrome")
+    }
+
+    fun previewRecordingAnimation() {
+        captureOverlay?.showRecordingStarted()
+    }
+
+    fun showRecordingStartedOverlay() {
+        captureOverlay?.showRecordingStarted()
+    }
+
+    fun showRecordingStoppedOverlay(durationSeconds: Int) {
+        captureOverlay?.showRecordingStopped(durationSeconds)
     }
 
     fun requestScreenCapture() {

@@ -3,10 +3,7 @@ package com.kshitijai.echoflow.ui
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -42,27 +39,24 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.CornerRadius
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
+import com.kshitijai.echoflow.screen.ArcaneSciFiOverlayView
+import com.kshitijai.echoflow.screen.OverlayAnimationStyle
 import com.kshitijai.echoflow.ui.screens.DashboardScreen
 import com.kshitijai.echoflow.ui.screens.EnrollmentScreen
 import com.kshitijai.echoflow.ui.screens.PairingScreen
 import com.kshitijai.echoflow.ui.screens.SettingsScreen
 import com.kshitijai.echoflow.ui.theme.ObsidianColors
-import kotlin.math.pow
 
 private enum class EchoFlowTab(
     val route: String,
@@ -95,7 +89,7 @@ fun EchoFlowRoot(
     val liveVoiceRms by viewModel.liveVoiceRms.collectAsStateWithLifecycle()
     val pairingUi by viewModel.pairingUi.collectAsStateWithLifecycle()
     val delayedCountdown by viewModel.delayedCaptureCountdown.collectAsStateWithLifecycle()
-    val inAppPreviewTrigger by viewModel.inAppPreviewTrigger.collectAsStateWithLifecycle()
+    val inAppPreviewEvent by viewModel.inAppPreviewEvent.collectAsStateWithLifecycle()
 
     Box(modifier = Modifier.fillMaxSize()) {
         Scaffold(
@@ -205,6 +199,7 @@ fun EchoFlowRoot(
                             viewModel.triggerDelayedScreenCapture(2)
                         },
                         onPreviewSciFiGlow = viewModel::previewSciFiCaptureGlow,
+                        onPreviewRecordingGlow = viewModel::previewRecordingGlow,
                         onRetrySync = viewModel::retryAndSyncQueue,
                         onNavigateToEnrollment = { navController.navigate(EchoFlowTab.ENROLLMENT.route) },
                         onNavigateToPairing = { navController.navigate(EchoFlowTab.PAIRING.route) }
@@ -221,7 +216,9 @@ fun EchoFlowRoot(
                         onClearPending = viewModel::clearPendingSamples,
                         onClearSaved = viewModel::clearSavedVoiceprint,
                         onThresholdChange = viewModel::updateVoiceThreshold,
-                        onTestVoice = viewModel::testMyVoice
+                        onTestVoice = viewModel::testMyVoice,
+                        onAddCustomPhrase = viewModel::addCustomVoicePhrase,
+                        onRemoveCustomPhrase = viewModel::removeCustomVoicePhrase
                     )
                 }
                 composable(EchoFlowTab.PAIRING.route) {
@@ -247,120 +244,66 @@ fun EchoFlowRoot(
             }
         }
 
-        if (inAppPreviewTrigger > 0L) {
-            InAppSciFiPreviewOverlay(triggerKey = inAppPreviewTrigger)
+        inAppPreviewEvent?.let { (triggerKey, style) ->
+            InAppSciFiPreviewOverlay(triggerKey = triggerKey, style = style)
         }
     }
 }
 
 @Composable
-private fun InAppSciFiPreviewOverlay(triggerKey: Long) {
+private fun InAppSciFiPreviewOverlay(triggerKey: Long, style: OverlayAnimationStyle) {
     val progress = remember { Animatable(0f) }
     var visible by remember { mutableStateOf(false) }
+
+    val durationMs = if (style == OverlayAnimationStyle.SCREEN_CAPTURED) 2750 else 2450
 
     LaunchedEffect(triggerKey) {
         visible = true
         progress.snapTo(0f)
-        progress.animateTo(1f, animationSpec = tween(durationMillis = 1480, easing = LinearEasing))
+        progress.animateTo(1f, animationSpec = tween(durationMillis = durationMs, easing = LinearEasing))
         visible = false
     }
 
     if (!visible) return
 
-    val t = progress.value
-    val implodeRaw = ((t - 0.32f) / 0.40f).coerceIn(0f, 1f)
-    val implode = if (implodeRaw < 0.5f) {
-        4f * implodeRaw * implodeRaw * implodeRaw
-    } else {
-        1f - (-2f * implodeRaw + 2f).pow(3) / 2f
+    val (eyebrow, title, subtitle) = when (style) {
+        OverlayAnimationStyle.SCREEN_CAPTURED -> Triple(
+            "✦  KSHITIJ AI  ✦",
+            "SCREEN CAPTURED",
+            "Saved in Gallery · Syncing to EchoLog"
+        )
+        OverlayAnimationStyle.RECORDING_STARTED -> Triple(
+            "●  KSHITIJ AI · MIC LIVE",
+            "RECORDING STARTED",
+            "Say \"EchoFlow, stop\" when done"
+        )
+        OverlayAnimationStyle.RECORDING_STOPPED -> Triple(
+            "✦  KSHITIJ AI  ✦",
+            "RECORDING SAVED",
+            "Audio Clip · Syncing to EchoLog"
+        )
+        OverlayAnimationStyle.BLOCKED_GUARDRAIL -> Triple(
+            "KSHITIJ AI · GUARDRAIL",
+            "CAPTURE BLOCKED",
+            "Protected App · Zero Image Saved"
+        )
     }
-    val gradientColors = listOf(
-        ObsidianColors.Amber,
-        ObsidianColors.Indigo,
-        Color(0xFF38BDF8),
-        Color(0xFFA855F7),
-        ObsidianColors.Amber
+
+    AndroidView(
+        modifier = Modifier.fillMaxSize(),
+        factory = { ctx ->
+            ArcaneSciFiOverlayView(
+                context = ctx,
+                style = style,
+                eyebrowText = eyebrow,
+                titleText = title,
+                subtitleText = subtitle
+            )
+        },
+        update = { view ->
+            view.progress = progress.value
+            view.invalidate()
+        }
     )
-
-    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-        Canvas(modifier = Modifier.fillMaxSize()) {
-            val w = size.width
-            val h = size.height
-            val cx = w * 0.5f
-            val cy = h * 0.5f
-            val brush = Brush.sweepGradient(colors = gradientColors, center = Offset(cx, cy))
-
-            if (t <= 0.76f) {
-                val alpha = (t / 0.12f).coerceIn(0f, 1f) *
-                    (if (t > 0.64f) (1f - (t - 0.64f) / 0.12f).coerceIn(0f, 1f) else 1f)
-                val targetHalf = 18.dp.toPx()
-                val insetX = 4.dp.toPx() + (cx - targetHalf - 4.dp.toPx()) * implode
-                val insetY = 4.dp.toPx() + (cy - targetHalf - 4.dp.toPx()) * implode
-                val corner = (36.dp.toPx() + (targetHalf - 36.dp.toPx()) * implode)
-
-                drawRoundRect(
-                    brush = brush,
-                    topLeft = Offset(insetX, insetY),
-                    size = Size(w - insetX * 2f, h - insetY * 2f),
-                    cornerRadius = CornerRadius(corner, corner),
-                    style = Stroke(width = 18.dp.toPx()),
-                    alpha = alpha * 0.45f
-                )
-                drawRoundRect(
-                    brush = brush,
-                    topLeft = Offset(insetX, insetY),
-                    size = Size(w - insetX * 2f, h - insetY * 2f),
-                    cornerRadius = CornerRadius(corner, corner),
-                    style = Stroke(width = 4.dp.toPx()),
-                    alpha = alpha
-                )
-            }
-
-            if (t >= 0.56f) {
-                val coreT = ((t - 0.56f) / 0.44f).coerceIn(0f, 1f)
-                if (coreT < 0.55f) {
-                    val waveT = 1f - (1f - (coreT / 0.55f)).pow(4)
-                    drawCircle(
-                        brush = brush,
-                        radius = 16.dp.toPx() + 104.dp.toPx() * waveT,
-                        center = Offset(cx, cy),
-                        style = Stroke(width = 4.dp.toPx()),
-                        alpha = (1f - waveT) * 0.85f
-                    )
-                }
-            }
-        }
-
-        if (t >= 0.58f) {
-            val coreT = ((t - 0.58f) / 0.42f).coerceIn(0f, 1f)
-            val pillAlpha = (coreT / 0.16f).coerceIn(0f, 1f) *
-                (if (coreT > 0.72f) (1f - (coreT - 0.72f) / 0.28f).coerceIn(0f, 1f) else 1f)
-            Column(
-                modifier = Modifier
-                    .clip(RoundedCornerShape(18.dp))
-                    .background(ObsidianColors.Background.copy(alpha = 0.92f * pillAlpha))
-                    .border(
-                        width = 1.5.dp,
-                        brush = Brush.horizontalGradient(listOf(ObsidianColors.Amber, ObsidianColors.Indigo)),
-                        shape = RoundedCornerShape(18.dp)
-                    )
-                    .padding(horizontal = 24.dp, vertical = 14.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.Center
-            ) {
-                Text(
-                    text = "CAPTURED · KSHITIJ AI",
-                    style = MaterialTheme.typography.labelMedium,
-                    fontWeight = FontWeight.Bold,
-                    color = ObsidianColors.TextPrimary.copy(alpha = pillAlpha)
-                )
-                Text(
-                    text = "SYNCING TO ECHOLOG",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = ObsidianColors.Amber.copy(alpha = pillAlpha)
-                )
-            }
-        }
-    }
 }
 

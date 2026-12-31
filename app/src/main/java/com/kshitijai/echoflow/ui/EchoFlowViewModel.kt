@@ -8,10 +8,12 @@ import com.kshitijai.echoflow.data.api.ConnectionTestResult
 import com.kshitijai.echoflow.data.api.PairingQrPayload
 import com.kshitijai.echoflow.data.db.PendingCaptureEntity
 import com.kshitijai.echoflow.screen.EchoFlowAccessibilityService
+import com.kshitijai.echoflow.screen.OverlayAnimationStyle
 import com.kshitijai.echoflow.security.VaultState
 import com.kshitijai.echoflow.service.EchoFlowListeningService
 import com.kshitijai.echoflow.service.EchoFlowLiveStatus
 import com.kshitijai.echoflow.service.EchoFlowRuntimeState
+import com.kshitijai.echoflow.voice.VoiceCommand
 import com.kshitijai.echoflow.voice.VoiceVerificationResult
 import com.kshitijai.echoflow.voice.VoiceprintMatcher
 import kotlinx.coroutines.delay
@@ -64,8 +66,8 @@ class EchoFlowViewModel(application: Application) : AndroidViewModel(application
     private val _delayedCaptureCountdown = MutableStateFlow<Int?>(null)
     val delayedCaptureCountdown: StateFlow<Int?> = _delayedCaptureCountdown.asStateFlow()
 
-    private val _inAppPreviewTrigger = MutableStateFlow(0L)
-    val inAppPreviewTrigger: StateFlow<Long> = _inAppPreviewTrigger.asStateFlow()
+    private val _inAppPreviewEvent = MutableStateFlow<Pair<Long, OverlayAnimationStyle>?>(null)
+    val inAppPreviewEvent: StateFlow<Pair<Long, OverlayAnimationStyle>?> = _inAppPreviewEvent.asStateFlow()
 
     // --- Dashboard Actions ---
 
@@ -74,8 +76,40 @@ class EchoFlowViewModel(application: Application) : AndroidViewModel(application
         if (accessibility != null) {
             accessibility.previewCaptureAnimation()
         } else {
-            // Fallback full-screen in-app Compose sci-fi preview when Accessibility isn't toggled yet
-            _inAppPreviewTrigger.value = System.currentTimeMillis()
+            _inAppPreviewEvent.value = System.currentTimeMillis() to OverlayAnimationStyle.SCREEN_CAPTURED
+        }
+    }
+
+    fun previewRecordingGlow() {
+        val accessibility = EchoFlowAccessibilityService.instance
+        if (accessibility != null) {
+            accessibility.previewRecordingAnimation()
+        } else {
+            _inAppPreviewEvent.value = System.currentTimeMillis() to OverlayAnimationStyle.RECORDING_STARTED
+        }
+    }
+
+    fun addCustomVoicePhrase(command: VoiceCommand, phrase: String) {
+        viewModelScope.launch {
+            app.vaultRepository.addCustomVoicePhrase(command, phrase)
+            val updated = app.vaultRepository.getSnapshot()
+            app.voiceEngine.reloadKeywords(
+                customStartPhrases = updated.customStartPhrases,
+                customStopPhrases = updated.customStopPhrases,
+                customScreenPhrases = updated.customScreenPhrases
+            )
+        }
+    }
+
+    fun removeCustomVoicePhrase(command: VoiceCommand, phrase: String) {
+        viewModelScope.launch {
+            app.vaultRepository.removeCustomVoicePhrase(command, phrase)
+            val updated = app.vaultRepository.getSnapshot()
+            app.voiceEngine.reloadKeywords(
+                customStartPhrases = updated.customStartPhrases,
+                customStopPhrases = updated.customStopPhrases,
+                customScreenPhrases = updated.customScreenPhrases
+            )
         }
     }
 

@@ -14,4 +14,7 @@ message EchoFlowVault {
   bool delete_audio_immediately = 8;
   repeated string custom_blocked_packages = 9;
   repeated string removed_default_blocked_packages = 10;
+  repeated string custom_start_phrases = 11;
+  repeated string custom_stop_phrases = 12;
+  repeated string custom_screen_phrases = 13;
 }

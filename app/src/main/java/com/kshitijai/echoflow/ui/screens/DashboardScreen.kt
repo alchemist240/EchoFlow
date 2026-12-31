@@ -68,6 +68,7 @@ fun DashboardScreen(
     onToggleManualRecording: () -> Unit,
     onTestScreenCapture: () -> Unit,
     onPreviewSciFiGlow: () -> Unit,
+    onPreviewRecordingGlow: () -> Unit,
     onRetrySync: () -> Unit,
     onNavigateToEnrollment: () -> Unit,
     onNavigateToPairing: () -> Unit
@@ -318,23 +319,49 @@ fun DashboardScreen(
 
                     Spacer(Modifier.height(8.dp))
 
-                    OutlinedButton(
-                        onClick = onPreviewSciFiGlow,
+                    Row(
                         modifier = Modifier.fillMaxWidth(),
-                        border = BorderStroke(1.dp, ObsidianColors.BorderSubtle),
-                        shape = RoundedCornerShape(12.dp)
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        Icon(
-                            imageVector = Icons.Default.AutoAwesome,
-                            contentDescription = null,
-                            tint = ObsidianColors.Indigo,
-                            modifier = Modifier.size(16.dp)
-                        )
-                        Spacer(Modifier.width(8.dp))
-                        Text(
-                            text = "Preview Sci-Fi Screen Capture Glow",
-                            color = ObsidianColors.TextPrimary
-                        )
+                        OutlinedButton(
+                            onClick = onPreviewSciFiGlow,
+                            modifier = Modifier.weight(1f),
+                            border = BorderStroke(1.dp, ObsidianColors.BorderSubtle),
+                            shape = RoundedCornerShape(12.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.AutoAwesome,
+                                contentDescription = null,
+                                tint = ObsidianColors.Amber,
+                                modifier = Modifier.size(15.dp)
+                            )
+                            Spacer(Modifier.width(6.dp))
+                            Text(
+                                text = "Screen Glow",
+                                color = ObsidianColors.TextPrimary,
+                                maxLines = 1
+                            )
+                        }
+
+                        OutlinedButton(
+                            onClick = onPreviewRecordingGlow,
+                            modifier = Modifier.weight(1f),
+                            border = BorderStroke(1.dp, ObsidianColors.BorderSubtle),
+                            shape = RoundedCornerShape(12.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.FiberManualRecord,
+                                contentDescription = null,
+                                tint = ObsidianColors.Rose,
+                                modifier = Modifier.size(14.dp)
+                            )
+                            Spacer(Modifier.width(6.dp))
+                            Text(
+                                text = "Rec Glow",
+                                color = ObsidianColors.TextPrimary,
+                                maxLines = 1
+                            )
+                        }
                     }
                 }
             }

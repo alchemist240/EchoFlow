@@ -49,7 +49,18 @@ class SherpaVoiceEngine(private val context: Context) {
     var statusMessage: String = "Speech models not initialized"
         private set
 
-    fun initialize(): Boolean = synchronized(lock) {
+    private var lastCustomStart: List<String> = emptyList()
+    private var lastCustomStop: List<String> = emptyList()
+    private var lastCustomScreen: List<String> = emptyList()
+
+    fun initialize(
+        customStartPhrases: List<String> = lastCustomStart,
+        customStopPhrases: List<String> = lastCustomStop,
+        customScreenPhrases: List<String> = lastCustomScreen
+    ): Boolean = synchronized(lock) {
+        lastCustomStart = customStartPhrases
+        lastCustomStop = customStopPhrases
+        lastCustomScreen = customScreenPhrases
         if (isInitialized) return true
         return try {
             val modelsRoot = extractModelsToInternalStorage()
@@ -80,16 +91,21 @@ class SherpaVoiceEngine(private val context: Context) {
                 return false
             }
 
-            // Generate exact BPE-tokenized keywords file against this model's tokens.txt
-            val vocab = BpeKeywordTokenizer.parseVocabFromTokensText(tokensFile.readText(Charsets.UTF_8))
-            val keywordsText = BpeKeywordTokenizer.generateKeywordsFile(vocab)
+            // Generate rank-optimal Viterbi BPE keywords file (built-in + user custom wake phrases)
+            val tokenRanks = BpeKeywordTokenizer.parseTokenRanks(tokensFile.readText(Charsets.UTF_8))
+            val rules = VoiceCommandClassifier.buildCombinedRules(
+                customStartPhrases = customStartPhrases,
+                customStopPhrases = customStopPhrases,
+                customScreenPhrases = customScreenPhrases
+            )
+            val keywordsText = BpeKeywordTokenizer.generateKeywordsFile(tokenRanks, rules)
             val keywordsFile = File(kwsDir, "echoflow_keywords.txt")
             keywordsFile.writeText(keywordsText, Charsets.UTF_8)
 
             val vadConfig = VadModelConfig(
                 sileroVadModelConfig = SileroVadModelConfig(
                     model = vadModel.absolutePath,
-                    threshold = 0.42f,
+                    threshold = 0.40f,
                     minSilenceDuration = 0.50f,
                     minSpeechDuration = 0.15f,
                     windowSize = VAD_WINDOW_SIZE,
@@ -119,7 +135,7 @@ class SherpaVoiceEngine(private val context: Context) {
                 maxActivePaths = 4,
                 keywordsFile = keywordsFile.absolutePath,
                 keywordsScore = 2.0f,
-                keywordsThreshold = 0.18f,
+                keywordsThreshold = 0.16f,
                 numTrailingBlanks = 1
             )
             val spotter = KeywordSpotter(assetManager = null, config = kwsConfig)
@@ -136,12 +152,90 @@ class SherpaVoiceEngine(private val context: Context) {
 
             isInitialized = true
             statusMessage = "Offline VAD + KWS + WeSpeaker ready"
-            Log.i(TAG, "SherpaVoiceEngine initialized successfully (keywords=${keywordsText.lines().count { it.isNotBlank() }})")
+            Log.i(TAG, "SherpaVoiceEngine initialized (keywords=${keywordsText.lines().count { it.isNotBlank() }})")
             true
         } catch (t: Throwable) {
             statusMessage = "Engine init error: ${t.message}"
             Log.e(TAG, statusMessage, t)
             isInitialized = false
+            false
+        }
+    }
+
+    /**
+     * Hot-reloads the open-vocabulary KWS keywords file when the user adds/removes custom wake words.
+     */
+    fun reloadKeywords(
+        customStartPhrases: List<String>,
+        customStopPhrases: List<String>,
+        customScreenPhrases: List<String>
+    ): Boolean = synchronized(lock) {
+        lastCustomStart = customStartPhrases
+        lastCustomStop = customStopPhrases
+        lastCustomScreen = customScreenPhrases
+        if (!isInitialized) return false
+        return try {
+            val kwsDir = File(context.filesDir, "models/kws")
+            val encoderFile = findFirstExisting(
+                kwsDir,
+                "encoder-epoch-12-avg-2-chunk-16-left-64.int8.onnx",
+                "encoder-epoch-12-avg-2-chunk-16-left-64.onnx"
+            ) ?: return false
+            val decoderFile = findFirstExisting(
+                kwsDir,
+                "decoder-epoch-12-avg-2-chunk-16-left-64.onnx",
+                "decoder-epoch-12-avg-2-chunk-16-left-64.int8.onnx"
+            ) ?: return false
+            val joinerFile = findFirstExisting(
+                kwsDir,
+                "joiner-epoch-12-avg-2-chunk-16-left-64.int8.onnx",
+                "joiner-epoch-12-avg-2-chunk-16-left-64.onnx"
+            ) ?: return false
+            val tokensFile = File(kwsDir, "tokens.txt")
+            if (!tokensFile.exists()) return false
+
+            val tokenRanks = BpeKeywordTokenizer.parseTokenRanks(tokensFile.readText(Charsets.UTF_8))
+            val rules = VoiceCommandClassifier.buildCombinedRules(
+                customStartPhrases = customStartPhrases,
+                customStopPhrases = customStopPhrases,
+                customScreenPhrases = customScreenPhrases
+            )
+            val keywordsText = BpeKeywordTokenizer.generateKeywordsFile(tokenRanks, rules)
+            val keywordsFile = File(kwsDir, "echoflow_keywords.txt")
+            keywordsFile.writeText(keywordsText, Charsets.UTF_8)
+
+            runCatching { kwsStream?.release() }
+            runCatching { keywordSpotter?.release() }
+
+            val kwsConfig = KeywordSpotterConfig(
+                featConfig = FeatureConfig(sampleRate = SAMPLE_RATE, featureDim = 80),
+                modelConfig = OnlineModelConfig(
+                    transducer = OnlineTransducerModelConfig(
+                        encoder = encoderFile.absolutePath,
+                        decoder = decoderFile.absolutePath,
+                        joiner = joinerFile.absolutePath
+                    ),
+                    tokens = tokensFile.absolutePath,
+                    numThreads = 2,
+                    debug = false,
+                    provider = "cpu",
+                    modelType = ""
+                ),
+                maxActivePaths = 4,
+                keywordsFile = keywordsFile.absolutePath,
+                keywordsScore = 2.0f,
+                keywordsThreshold = 0.16f,
+                numTrailingBlanks = 1
+            )
+            val spotter = KeywordSpotter(assetManager = null, config = kwsConfig)
+            keywordSpotter = spotter
+            kwsStream = spotter.createStream()
+            kwsActive = false
+            kwsHangoverRemaining = 0
+            Log.i(TAG, "Hot-reloaded KWS keywords (${keywordsText.lines().count { it.isNotBlank() }} rules)")
+            true
+        } catch (t: Throwable) {
+            Log.e(TAG, "Failed to hot-reload KWS keywords", t)
             false
         }
     }

@@ -19,18 +19,32 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import com.kshitijai.echoflow.voice.VoiceCommand
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -55,7 +69,9 @@ fun EnrollmentScreen(
     onClearPending: () -> Unit,
     onClearSaved: () -> Unit,
     onThresholdChange: (Float) -> Unit,
-    onTestVoice: () -> Unit
+    onTestVoice: () -> Unit,
+    onAddCustomPhrase: (VoiceCommand, String) -> Unit,
+    onRemoveCustomPhrase: (VoiceCommand, String) -> Unit
 ) {
     val context = LocalContext.current
     val micPermissionLauncher = rememberLauncherForActivityResult(
@@ -305,6 +321,144 @@ fun EnrollmentScreen(
                         color = ObsidianColors.Indigo,
                         fontWeight = FontWeight.SemiBold
                     )
+                }
+            }
+        }
+
+        // Voice Commands & Custom Editable Wake Words Card
+        var selectedCommand by remember { mutableStateOf(VoiceCommand.ANALYZE_SCREEN) }
+        var customPhraseInput by remember { mutableStateOf("") }
+
+        Card(
+            colors = CardDefaults.cardColors(containerColor = ObsidianColors.SurfaceCard),
+            border = BorderStroke(1.dp, ObsidianColors.BorderSubtle),
+            shape = RoundedCornerShape(16.dp),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Column(modifier = Modifier.padding(16.dp)) {
+                Text(
+                    text = "Voice Commands & Custom Wake Words",
+                    style = MaterialTheme.typography.titleMedium
+                )
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    text = "EchoFlow uses open-vocabulary KWS — you can use the built-in phrases or add your own custom English wake words anytime (no retraining needed).",
+                    style = MaterialTheme.typography.bodySmall
+                )
+                Spacer(Modifier.height(10.dp))
+
+                Text(
+                    text = "Built-In Triggers:",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = ObsidianColors.Amber
+                )
+                Text(
+                    text = "• Capture Screen: \"EchoFlow, capture\" / \"EchoFlow, capture my screen\" / \"EchoFlow, analyze\"\n" +
+                        "• Start Recording: \"EchoFlow, start recording\" / \"EchoFlow, record\"\n" +
+                        "• Stop Recording: \"EchoFlow, stop\" / \"EchoFlow, stop recording\"",
+                    style = MaterialTheme.typography.bodySmall
+                )
+
+                Spacer(Modifier.height(12.dp))
+                Text(
+                    text = "Add Custom Phrase:",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = ObsidianColors.Indigo
+                )
+                Spacer(Modifier.height(6.dp))
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    val chipColors = FilterChipDefaults.filterChipColors(
+                        selectedContainerColor = ObsidianColors.AmberDim,
+                        selectedLabelColor = ObsidianColors.Amber
+                    )
+                    FilterChip(
+                        selected = selectedCommand == VoiceCommand.ANALYZE_SCREEN,
+                        onClick = { selectedCommand = VoiceCommand.ANALYZE_SCREEN },
+                        label = { Text("Screen") },
+                        colors = chipColors
+                    )
+                    FilterChip(
+                        selected = selectedCommand == VoiceCommand.START_AUDIO,
+                        onClick = { selectedCommand = VoiceCommand.START_AUDIO },
+                        label = { Text("Start Rec") },
+                        colors = chipColors
+                    )
+                    FilterChip(
+                        selected = selectedCommand == VoiceCommand.STOP_AUDIO,
+                        onClick = { selectedCommand = VoiceCommand.STOP_AUDIO },
+                        label = { Text("Stop Rec") },
+                        colors = chipColors
+                    )
+                }
+
+                Spacer(Modifier.height(8.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    OutlinedTextField(
+                        value = customPhraseInput,
+                        onValueChange = { customPhraseInput = it },
+                        placeholder = { Text("e.g. Jarvis capture") },
+                        singleLine = true,
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedBorderColor = ObsidianColors.Amber,
+                            unfocusedBorderColor = ObsidianColors.BorderSubtle,
+                            focusedTextColor = ObsidianColors.TextPrimary,
+                            unfocusedTextColor = ObsidianColors.TextPrimary
+                        ),
+                        modifier = Modifier.weight(1f)
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    Button(
+                        onClick = {
+                            if (customPhraseInput.trim().length >= 3) {
+                                onAddCustomPhrase(selectedCommand, customPhraseInput)
+                                customPhraseInput = ""
+                            }
+                        },
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = ObsidianColors.Amber,
+                            contentColor = ObsidianColors.Background
+                        ),
+                        shape = RoundedCornerShape(10.dp)
+                    ) {
+                        Icon(Icons.Default.Add, contentDescription = "Add custom wake word")
+                    }
+                }
+
+                val allCustom = buildList {
+                    vault.customScreenPhrases.forEach { add(VoiceCommand.ANALYZE_SCREEN to it) }
+                    vault.customStartPhrases.forEach { add(VoiceCommand.START_AUDIO to it) }
+                    vault.customStopPhrases.forEach { add(VoiceCommand.STOP_AUDIO to it) }
+                }
+                if (allCustom.isNotEmpty()) {
+                    Spacer(Modifier.height(10.dp))
+                    allCustom.forEach { (cmd, phrase) ->
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = "\"$phrase\" → ${cmd.displayLabel}",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = ObsidianColors.TextPrimary,
+                                modifier = Modifier.weight(1f)
+                            )
+                            IconButton(onClick = { onRemoveCustomPhrase(cmd, phrase) }) {
+                                Icon(
+                                    imageVector = Icons.Default.DeleteOutline,
+                                    contentDescription = "Remove phrase",
+                                    tint = ObsidianColors.TextSecondary
+                                )
+                            }
+                        }
+                    }
                 }
             }
         }

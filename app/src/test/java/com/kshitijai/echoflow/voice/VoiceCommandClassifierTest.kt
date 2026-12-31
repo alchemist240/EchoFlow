@@ -38,26 +38,38 @@ class VoiceCommandClassifierTest {
     }
 
     @Test
-    fun bpeTokenizerEncodesAllRulesUsingLiveKwsTokensIfPresent() {
+    fun bpeTokenizerEncodesAllRulesAndCustomPhrasesUsingViterbiRanks() {
         val tokensFile = File("src/main/assets/models/kws/tokens.txt")
-        val vocab = if (tokensFile.exists()) {
-            BpeKeywordTokenizer.parseVocabFromTokensText(tokensFile.readText(Charsets.UTF_8))
+        val tokenRanks = if (tokensFile.exists()) {
+            BpeKeywordTokenizer.parseTokenRanks(tokensFile.readText(Charsets.UTF_8))
         } else {
-            // Minimal fallback alphabet for clean CI runs before fetch-models.ps1
             val chars = ('A'..'Z').map { it.toString() } + ('A'..'Z').map { "\u2581$it" }
-            chars.toSet()
+            chars.withIndex().associate { (i, c) -> c to i }
         }
 
-        val generated = BpeKeywordTokenizer.generateKeywordsFile(vocab)
+        // Verify true Viterbi rank selection on live tokens.txt (e.g., "ING" rank 12 instead of "DI NG")
+        if (tokensFile.exists()) {
+            val recTokens = BpeKeywordTokenizer.tokenizePhrase("START RECORDING", tokenRanks)
+            assertNotNull(recTokens)
+            assertTrue("Expected whole token ▁START in $recTokens", recTokens!!.contains("\u2581START"))
+            assertTrue("Expected high-rank suffix ING in $recTokens", recTokens.contains("ING"))
+        }
+
+        val combined = VoiceCommandClassifier.buildCombinedRules(
+            customScreenPhrases = listOf("Jarvis capture"),
+            customStartPhrases = listOf("Jarvis record"),
+            customStopPhrases = listOf("Jarvis stop")
+        )
+        val generated = BpeKeywordTokenizer.generateKeywordsFile(tokenRanks, combined)
         val lines = generated.lines().filter { it.isNotBlank() }
-        assertEquals(VoiceCommandClassifier.SUPPORTED_RULES.size, lines.size)
+        assertTrue("Expected built-in + custom rules", lines.size >= VoiceCommandClassifier.SUPPORTED_RULES.size + 3)
 
         for (line in lines) {
             val tokenSection = line.substringBefore(" :").trim()
             val pieces = tokenSection.split(" ")
             assertTrue("Expected tokens in line: $line", pieces.isNotEmpty())
             for (piece in pieces) {
-                assertTrue("Token '$piece' missing from vocab in line: $line", piece in vocab)
+                assertTrue("Token '$piece' missing from vocab in line: $line", piece in tokenRanks)
             }
             val label = line.substringAfter("@").trim()
             assertNotNull("Label '$label' should map to a VoiceCommand", VoiceCommandClassifier.classify(label))

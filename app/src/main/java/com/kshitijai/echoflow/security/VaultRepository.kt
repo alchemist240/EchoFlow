@@ -20,7 +20,10 @@ data class VaultState(
     val voiceThreshold: Float = DEFAULT_VOICE_THRESHOLD,
     val deleteAudioImmediately: Boolean = false,
     val customBlockedPackages: Set<String> = emptySet(),
-    val removedDefaultBlockedPackages: Set<String> = emptySet()
+    val removedDefaultBlockedPackages: Set<String> = emptySet(),
+    val customStartPhrases: List<String> = emptyList(),
+    val customStopPhrases: List<String> = emptyList(),
+    val customScreenPhrases: List<String> = emptyList()
 ) {
     val isPaired: Boolean
         get() = baseUrl.isNotBlank() && bearerToken.isNotBlank()
@@ -40,7 +43,10 @@ data class VaultState(
             voiceThreshold == other.voiceThreshold &&
             deleteAudioImmediately == other.deleteAudioImmediately &&
             customBlockedPackages == other.customBlockedPackages &&
-            removedDefaultBlockedPackages == other.removedDefaultBlockedPackages
+            removedDefaultBlockedPackages == other.removedDefaultBlockedPackages &&
+            customStartPhrases == other.customStartPhrases &&
+            customStopPhrases == other.customStopPhrases &&
+            customScreenPhrases == other.customScreenPhrases
     }
 
     override fun hashCode(): Int {
@@ -54,6 +60,9 @@ data class VaultState(
         result = 31 * result + deleteAudioImmediately.hashCode()
         result = 31 * result + customBlockedPackages.hashCode()
         result = 31 * result + removedDefaultBlockedPackages.hashCode()
+        result = 31 * result + customStartPhrases.hashCode()
+        result = 31 * result + customStopPhrases.hashCode()
+        result = 31 * result + customScreenPhrases.hashCode()
         return result
     }
 
@@ -88,7 +97,10 @@ class VaultRepository(context: Context) {
             },
             deleteAudioImmediately = proto.deleteAudioImmediately,
             customBlockedPackages = proto.customBlockedPackagesList.toSet(),
-            removedDefaultBlockedPackages = proto.removedDefaultBlockedPackagesList.toSet()
+            removedDefaultBlockedPackages = proto.removedDefaultBlockedPackagesList.toSet(),
+            customStartPhrases = proto.customStartPhrasesList,
+            customStopPhrases = proto.customStopPhrasesList,
+            customScreenPhrases = proto.customScreenPhrasesList
         )
     }
 
@@ -203,6 +215,50 @@ class VaultRepository(context: Context) {
                 .clearCustomBlockedPackages()
                 .clearRemovedDefaultBlockedPackages()
                 .build()
+        }
+    }
+
+    suspend fun addCustomVoicePhrase(command: com.kshitijai.echoflow.voice.VoiceCommand, phrase: String) {
+        val clean = phrase.trim().replace(Regex("\\s+"), " ")
+        if (clean.length < 3) return
+        dataStore.updateData { current ->
+            val builder = current.toBuilder()
+            when (command) {
+                com.kshitijai.echoflow.voice.VoiceCommand.START_AUDIO -> {
+                    val updated = (current.customStartPhrasesList + clean).distinctBy { it.uppercase() }
+                    builder.clearCustomStartPhrases().addAllCustomStartPhrases(updated)
+                }
+                com.kshitijai.echoflow.voice.VoiceCommand.STOP_AUDIO -> {
+                    val updated = (current.customStopPhrasesList + clean).distinctBy { it.uppercase() }
+                    builder.clearCustomStopPhrases().addAllCustomStopPhrases(updated)
+                }
+                com.kshitijai.echoflow.voice.VoiceCommand.ANALYZE_SCREEN -> {
+                    val updated = (current.customScreenPhrasesList + clean).distinctBy { it.uppercase() }
+                    builder.clearCustomScreenPhrases().addAllCustomScreenPhrases(updated)
+                }
+            }
+            builder.build()
+        }
+    }
+
+    suspend fun removeCustomVoicePhrase(command: com.kshitijai.echoflow.voice.VoiceCommand, phrase: String) {
+        dataStore.updateData { current ->
+            val builder = current.toBuilder()
+            when (command) {
+                com.kshitijai.echoflow.voice.VoiceCommand.START_AUDIO -> {
+                    val updated = current.customStartPhrasesList.filterNot { it.equals(phrase, ignoreCase = true) }
+                    builder.clearCustomStartPhrases().addAllCustomStartPhrases(updated)
+                }
+                com.kshitijai.echoflow.voice.VoiceCommand.STOP_AUDIO -> {
+                    val updated = current.customStopPhrasesList.filterNot { it.equals(phrase, ignoreCase = true) }
+                    builder.clearCustomStopPhrases().addAllCustomStopPhrases(updated)
+                }
+                com.kshitijai.echoflow.voice.VoiceCommand.ANALYZE_SCREEN -> {
+                    val updated = current.customScreenPhrasesList.filterNot { it.equals(phrase, ignoreCase = true) }
+                    builder.clearCustomScreenPhrases().addAllCustomScreenPhrases(updated)
+                }
+            }
+            builder.build()
         }
     }
 }

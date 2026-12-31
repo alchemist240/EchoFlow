@@ -37,6 +37,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
 import java.io.File
 import java.util.concurrent.atomic.AtomicBoolean
 
@@ -226,7 +227,12 @@ class EchoFlowListeningService : Service() {
         // Thread 2: Consumer 1 -> 3-stage offline sherpa-onnx cascade
         voiceThread = Thread({
             val engine = app.voiceEngine
-            val initialized = engine.initialize()
+            val initialVault = runBlocking { app.vaultRepository.getSnapshot() }
+            val initialized = engine.initialize(
+                customStartPhrases = initialVault.customStartPhrases,
+                customStopPhrases = initialVault.customStopPhrases,
+                customScreenPhrases = initialVault.customScreenPhrases
+            )
             EchoFlowRuntimeState.update {
                 it.copy(engineReady = initialized, engineStatus = engine.statusMessage)
             }
@@ -391,6 +397,7 @@ class EchoFlowListeningService : Service() {
         )
         activeRecorder = recorder
         recorder.start()
+        EchoFlowAccessibilityService.instance?.showRecordingStartedOverlay()
 
         EchoFlowRuntimeState.update {
             it.copy(
@@ -408,7 +415,9 @@ class EchoFlowListeningService : Service() {
 
     private fun stopActiveRecording() {
         val recorder = activeRecorder ?: return
+        val elapsedSec = EchoFlowRuntimeState.status.value.recordingDurationSeconds
         activeRecorder = null
+        EchoFlowAccessibilityService.instance?.showRecordingStoppedOverlay(elapsedSec)
         serviceScope.launch(Dispatchers.IO) {
             recorder.stopAndAwait()
             EchoFlowRuntimeState.update {
