@@ -1,8 +1,5 @@
 package com.kshitijai.echoflow.ui
 
-import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -31,8 +28,8 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -52,6 +49,7 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import com.kshitijai.echoflow.screen.ArcaneSciFiOverlayView
 import com.kshitijai.echoflow.screen.OverlayAnimationStyle
+import com.kshitijai.echoflow.screen.SciFiCaptureOverlay
 import com.kshitijai.echoflow.ui.screens.DashboardScreen
 import com.kshitijai.echoflow.ui.screens.EnrollmentScreen
 import com.kshitijai.echoflow.ui.screens.PairingScreen
@@ -201,6 +199,8 @@ fun EchoFlowRoot(
                         onPreviewSciFiGlow = viewModel::previewSciFiCaptureGlow,
                         onPreviewRecordingGlow = viewModel::previewRecordingGlow,
                         onRetrySync = viewModel::retryAndSyncQueue,
+                        onDeleteCapture = viewModel::deleteCaptureRecord,
+                        onClearAllCaptures = viewModel::clearAllCaptureHistory,
                         onNavigateToEnrollment = { navController.navigate(EchoFlowTab.ENROLLMENT.route) },
                         onNavigateToPairing = { navController.navigate(EchoFlowTab.PAIRING.route) }
                     )
@@ -252,19 +252,14 @@ fun EchoFlowRoot(
 
 @Composable
 private fun InAppSciFiPreviewOverlay(triggerKey: Long, style: OverlayAnimationStyle) {
-    val progress = remember { Animatable(0f) }
-    var visible by remember { mutableStateOf(false) }
-
-    val durationMs = if (style == OverlayAnimationStyle.SCREEN_CAPTURED) 2750 else 2450
-
-    LaunchedEffect(triggerKey) {
-        visible = true
-        progress.snapTo(0f)
-        progress.animateTo(1f, animationSpec = tween(durationMillis = durationMs, easing = LinearEasing))
-        visible = false
-    }
-
+    var visible by remember(triggerKey) { mutableStateOf(true) }
     if (!visible) return
+
+    val durationMs = if (style == OverlayAnimationStyle.SCREEN_CAPTURED) {
+        SciFiCaptureOverlay.SCREEN_CAPTURE_DURATION_MS
+    } else {
+        SciFiCaptureOverlay.RECORDING_DURATION_MS
+    }
 
     val (eyebrow, title, subtitle) = when (style) {
         OverlayAnimationStyle.SCREEN_CAPTURED -> Triple(
@@ -289,21 +284,24 @@ private fun InAppSciFiPreviewOverlay(triggerKey: Long, style: OverlayAnimationSt
         )
     }
 
-    AndroidView(
-        modifier = Modifier.fillMaxSize(),
-        factory = { ctx ->
-            ArcaneSciFiOverlayView(
-                context = ctx,
-                style = style,
-                eyebrowText = eyebrow,
-                titleText = title,
-                subtitleText = subtitle
-            )
-        },
-        update = { view ->
-            view.progress = progress.value
-            view.invalidate()
-        }
-    )
+    // Native View ValueAnimator runs at locked 120 FPS with ZERO Compose recomposition overhead
+    key(triggerKey) {
+        AndroidView(
+            modifier = Modifier.fillMaxSize(),
+            factory = { ctx ->
+                ArcaneSciFiOverlayView(
+                    context = ctx,
+                    style = style,
+                    eyebrowText = eyebrow,
+                    titleText = title,
+                    subtitleText = subtitle
+                ).apply {
+                    startSelfAnimation(durationMs) {
+                        visible = false
+                    }
+                }
+            }
+        )
+    }
 }
 

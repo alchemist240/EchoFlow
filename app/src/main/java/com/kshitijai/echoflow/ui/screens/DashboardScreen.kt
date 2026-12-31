@@ -25,6 +25,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.CameraAlt
+import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.FiberManualRecord
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.MicOff
@@ -36,6 +37,7 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
@@ -70,6 +72,8 @@ fun DashboardScreen(
     onPreviewSciFiGlow: () -> Unit,
     onPreviewRecordingGlow: () -> Unit,
     onRetrySync: () -> Unit,
+    onDeleteCapture: (String) -> Unit,
+    onClearAllCaptures: () -> Unit,
     onNavigateToEnrollment: () -> Unit,
     onNavigateToPairing: () -> Unit
 ) {
@@ -414,13 +418,32 @@ fun DashboardScreen(
             }
         }
 
-        // Recent Syncs Header
+        // Recent Syncs Header + One-Tap Clear All
         item {
-            Text(
-                text = "Recent Captures & Syncs",
-                style = MaterialTheme.typography.titleMedium,
-                modifier = Modifier.padding(top = 4.dp)
-            )
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 4.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "Recent Captures & Syncs",
+                    style = MaterialTheme.typography.titleMedium
+                )
+                if (recentCaptures.isNotEmpty()) {
+                    TextButton(onClick = onClearAllCaptures) {
+                        Icon(
+                            imageVector = Icons.Default.DeleteOutline,
+                            contentDescription = "Clear all history",
+                            tint = ObsidianColors.Rose,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Spacer(Modifier.width(4.dp))
+                        Text("Clear All", color = ObsidianColors.Rose)
+                    }
+                }
+            }
         }
 
         if (recentCaptures.isEmpty()) {
@@ -432,7 +455,7 @@ fun DashboardScreen(
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Text(
-                        text = "No captures yet. Say \"Hey EchoFlow, start recording\" or \"EchoFlow, capture my screen\" once enrolled.",
+                        text = "Clean slate — no local history stored. Say \"EchoFlow, capture\" or \"EchoFlow, start recording\" anytime.",
                         style = MaterialTheme.typography.bodySmall,
                         modifier = Modifier.padding(16.dp)
                     )
@@ -440,7 +463,10 @@ fun DashboardScreen(
             }
         } else {
             items(recentCaptures, key = { it.id }) { item ->
-                CaptureRowCard(item)
+                CaptureRowCard(
+                    item = item,
+                    onDelete = { onDeleteCapture(item.id) }
+                )
             }
         }
 
@@ -482,7 +508,10 @@ private fun StatusChip(
 }
 
 @Composable
-private fun CaptureRowCard(item: PendingCaptureEntity) {
+private fun CaptureRowCard(
+    item: PendingCaptureEntity,
+    onDelete: () -> Unit
+) {
     val badgeColor = when (item.status) {
         CaptureStatus.SYNCED -> ObsidianColors.Emerald
         CaptureStatus.UPLOADING, CaptureStatus.PENDING -> ObsidianColors.Amber
@@ -494,39 +523,54 @@ private fun CaptureRowCard(item: PendingCaptureEntity) {
         shape = RoundedCornerShape(14.dp),
         modifier = Modifier.fillMaxWidth()
     ) {
-        Column(modifier = Modifier.padding(14.dp)) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(start = 14.dp, top = 12.dp, bottom = 12.dp, end = 4.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = item.remoteTitle ?: when (item.captureType) {
+                            CaptureType.AUDIO -> "Audio Capture (${item.durationSeconds}s)"
+                            else -> "Screen · ${item.sourceAppLabel}"
+                        },
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f)
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        text = item.status,
+                        style = MaterialTheme.typography.labelMedium,
+                        color = badgeColor
+                    )
+                }
+                Spacer(Modifier.height(4.dp))
                 Text(
-                    text = item.remoteTitle ?: when (item.captureType) {
-                        CaptureType.AUDIO -> "Audio Capture (${item.durationSeconds}s)"
-                        else -> "Screen · ${item.sourceAppLabel}"
-                    },
-                    style = MaterialTheme.typography.bodyMedium,
-                    fontWeight = FontWeight.SemiBold,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f)
-                )
-                Spacer(Modifier.width(8.dp))
-                Text(
-                    text = item.status,
-                    style = MaterialTheme.typography.labelMedium,
-                    color = badgeColor
+                    text = item.remoteSummary
+                        ?: item.errorMessage
+                        ?: "Date: ${item.entryDate} · Attempts: ${item.attemptCount}",
+                    style = MaterialTheme.typography.bodySmall,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
                 )
             }
-            Spacer(Modifier.height(4.dp))
-            Text(
-                text = item.remoteSummary
-                    ?: item.errorMessage
-                    ?: "Date: ${item.entryDate} · Attempts: ${item.attemptCount}",
-                style = MaterialTheme.typography.bodySmall,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis
-            )
+            IconButton(onClick = onDelete) {
+                Icon(
+                    imageVector = Icons.Default.DeleteOutline,
+                    contentDescription = "Delete capture from EchoFlow",
+                    tint = ObsidianColors.TextMuted,
+                    modifier = Modifier.size(18.dp)
+                )
+            }
         }
     }
 }

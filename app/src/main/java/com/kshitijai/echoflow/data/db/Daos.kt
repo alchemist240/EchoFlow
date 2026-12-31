@@ -67,8 +67,14 @@ interface PendingCaptureDao {
     @Query("UPDATE pending_captures SET status = 'PENDING', error_message = NULL WHERE status IN ('FAILED', 'AUTH_ERROR')")
     suspend fun resetFailedToPending()
 
+    @Query("SELECT * FROM pending_captures")
+    suspend fun getAllCaptures(): List<PendingCaptureEntity>
+
     @Query("DELETE FROM pending_captures WHERE id = :id")
     suspend fun deleteById(id: String)
+
+    @Query("DELETE FROM pending_captures")
+    suspend fun deleteAll()
 }
 
 @Dao
@@ -79,6 +85,12 @@ interface LocalMediaMapDao {
 
     @Query("SELECT * FROM local_media_map WHERE local_capture_uuid = :uuid LIMIT 1")
     suspend fun findByUuid(uuid: String): LocalMediaMapEntity?
+
+    @Query("DELETE FROM local_media_map WHERE local_capture_uuid = :uuid")
+    suspend fun deleteByUuid(uuid: String)
+
+    @Query("DELETE FROM local_media_map")
+    suspend fun deleteAll()
 
     @Query("SELECT COUNT(*) FROM local_media_map")
     fun observeCount(): Flow<Int>

@@ -154,6 +154,18 @@ class EchoFlowViewModel(application: Application) : AndroidViewModel(application
         }
     }
 
+    fun deleteCaptureRecord(captureId: String) {
+        viewModelScope.launch {
+            app.captureRepository.deleteCaptureCompletely(captureId)
+        }
+    }
+
+    fun clearAllCaptureHistory() {
+        viewModelScope.launch {
+            app.captureRepository.clearAllCaptureHistory()
+        }
+    }
+
     // --- Voiceprint Enrollment Actions ---
 
     fun recordEnrollmentSample() {
