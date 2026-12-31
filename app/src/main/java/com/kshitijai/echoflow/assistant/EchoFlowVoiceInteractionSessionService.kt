@@ -87,8 +87,15 @@ class EchoFlowVoiceInteractionSession(context: Context) : VoiceInteractionSessio
         recycleCapturedBitmap()
         rootContainer?.removeAllViews()
 
-        activeMode = args?.getString(EchoFlowVoiceInteractionService.EXTRA_SESSION_MODE)
-            ?: EchoFlowVoiceInteractionService.MODE_CAPTURE_SCREEN
+        val explicitMode = args?.getString(EchoFlowVoiceInteractionService.EXTRA_SESSION_MODE)
+        if (explicitMode.isNullOrBlank()) {
+            // Security & UX guard: ignore accidental OS corner-swipe / power-button Assistant gestures!
+            // EchoFlow only captures screens when explicitly triggered by verified voiceprint or Test Capture.
+            Log.i(TAG, "Ignoring implicit OS assistant gesture (args=null); finishing cleanly")
+            finish()
+            return
+        }
+        activeMode = explicitMode
 
         when (activeMode) {
             EchoFlowVoiceInteractionService.MODE_OVERLAY_RECORDING_STARTED -> {

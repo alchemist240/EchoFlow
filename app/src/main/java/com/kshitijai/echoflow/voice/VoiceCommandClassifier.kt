@@ -25,30 +25,28 @@ object VoiceCommandClassifier {
      * matches "Hey EchoFlow, capture my screen" and "EchoFlow, capture the screen").
      */
     val SUPPORTED_RULES: List<KeywordRule> = listOf(
-        // START_AUDIO
-        KeywordRule("HEY ECHO FLOW START RECORDING", VoiceCommand.START_AUDIO, 2.0f, 0.16f),
-        KeywordRule("ECHO FLOW START RECORDING", VoiceCommand.START_AUDIO, 2.0f, 0.16f),
-        KeywordRule("ECHO FLOW START RECORD", VoiceCommand.START_AUDIO, 2.0f, 0.17f),
-        KeywordRule("ECHO FLOW START", VoiceCommand.START_AUDIO, 2.1f, 0.18f),
-        KeywordRule("ECHOFLOW START", VoiceCommand.START_AUDIO, 2.1f, 0.18f),
-        KeywordRule("ECHO FLOW RECORD", VoiceCommand.START_AUDIO, 2.1f, 0.18f),
-        KeywordRule("ECHOFLOW RECORD", VoiceCommand.START_AUDIO, 2.1f, 0.18f),
+        // START_AUDIO (balanced thresholds to prevent false triggers during casual speech)
+        KeywordRule("HEY ECHO FLOW START RECORDING", VoiceCommand.START_AUDIO, 1.6f, 0.24f),
+        KeywordRule("ECHO FLOW START RECORDING", VoiceCommand.START_AUDIO, 1.65f, 0.25f),
+        KeywordRule("ECHO FLOW START RECORD", VoiceCommand.START_AUDIO, 1.65f, 0.25f),
+        KeywordRule("ECHOFLOW START RECORDING", VoiceCommand.START_AUDIO, 1.65f, 0.25f),
+        KeywordRule("HEY ECHO FLOW RECORD", VoiceCommand.START_AUDIO, 1.7f, 0.26f),
 
         // STOP_AUDIO
-        KeywordRule("HEY ECHO FLOW STOP", VoiceCommand.STOP_AUDIO, 2.2f, 0.16f),
-        KeywordRule("ECHO FLOW STOP RECORDING", VoiceCommand.STOP_AUDIO, 2.1f, 0.16f),
-        KeywordRule("ECHO FLOW STOP", VoiceCommand.STOP_AUDIO, 2.2f, 0.17f),
-        KeywordRule("ECHOFLOW STOP", VoiceCommand.STOP_AUDIO, 2.2f, 0.17f),
+        KeywordRule("HEY ECHO FLOW STOP", VoiceCommand.STOP_AUDIO, 1.7f, 0.24f),
+        KeywordRule("ECHO FLOW STOP RECORDING", VoiceCommand.STOP_AUDIO, 1.7f, 0.24f),
+        KeywordRule("ECHO FLOW STOP", VoiceCommand.STOP_AUDIO, 1.75f, 0.26f),
+        KeywordRule("ECHOFLOW STOP", VoiceCommand.STOP_AUDIO, 1.75f, 0.26f),
 
         // ANALYZE_SCREEN
-        KeywordRule("HEY ECHO FLOW CAPTURE MY SCREEN", VoiceCommand.ANALYZE_SCREEN, 2.0f, 0.16f),
-        KeywordRule("HEY ECHO FLOW ANALYZE MY SCREEN", VoiceCommand.ANALYZE_SCREEN, 2.0f, 0.16f),
-        KeywordRule("ECHO FLOW CAPTURE MY SCREEN", VoiceCommand.ANALYZE_SCREEN, 2.0f, 0.16f),
-        KeywordRule("ECHO FLOW CAPTURE THE SCREEN", VoiceCommand.ANALYZE_SCREEN, 2.0f, 0.16f),
-        KeywordRule("ECHO FLOW CAPTURE", VoiceCommand.ANALYZE_SCREEN, 2.2f, 0.18f),
-        KeywordRule("ECHOFLOW CAPTURE", VoiceCommand.ANALYZE_SCREEN, 2.2f, 0.18f),
-        KeywordRule("ECHO FLOW ANALYZE", VoiceCommand.ANALYZE_SCREEN, 2.2f, 0.18f),
-        KeywordRule("ECHOFLOW ANALYZE", VoiceCommand.ANALYZE_SCREEN, 2.2f, 0.18f)
+        KeywordRule("HEY ECHO FLOW CAPTURE MY SCREEN", VoiceCommand.ANALYZE_SCREEN, 1.6f, 0.24f),
+        KeywordRule("HEY ECHO FLOW ANALYZE MY SCREEN", VoiceCommand.ANALYZE_SCREEN, 1.6f, 0.24f),
+        KeywordRule("ECHO FLOW CAPTURE MY SCREEN", VoiceCommand.ANALYZE_SCREEN, 1.65f, 0.25f),
+        KeywordRule("ECHO FLOW CAPTURE THE SCREEN", VoiceCommand.ANALYZE_SCREEN, 1.65f, 0.25f),
+        KeywordRule("ECHO FLOW CAPTURE", VoiceCommand.ANALYZE_SCREEN, 1.7f, 0.27f),
+        KeywordRule("ECHOFLOW CAPTURE", VoiceCommand.ANALYZE_SCREEN, 1.7f, 0.27f),
+        KeywordRule("ECHO FLOW ANALYZE", VoiceCommand.ANALYZE_SCREEN, 1.7f, 0.27f),
+        KeywordRule("ECHOFLOW ANALYZE", VoiceCommand.ANALYZE_SCREEN, 1.7f, 0.27f)
     )
 
     fun buildCombinedRules(
@@ -59,13 +57,13 @@ object VoiceCommandClassifier {
         val combined = ArrayList<KeywordRule>(SUPPORTED_RULES.size + 16)
         combined.addAll(SUPPORTED_RULES)
         for (p in customStartPhrases) {
-            sanitizePhrase(p)?.let { combined.add(KeywordRule(it, VoiceCommand.START_AUDIO, 2.2f, 0.17f)) }
+            sanitizePhrase(p)?.let { combined.add(KeywordRule(it, VoiceCommand.START_AUDIO, 1.75f, 0.25f)) }
         }
         for (p in customStopPhrases) {
-            sanitizePhrase(p)?.let { combined.add(KeywordRule(it, VoiceCommand.STOP_AUDIO, 2.2f, 0.17f)) }
+            sanitizePhrase(p)?.let { combined.add(KeywordRule(it, VoiceCommand.STOP_AUDIO, 1.75f, 0.25f)) }
         }
         for (p in customScreenPhrases) {
-            sanitizePhrase(p)?.let { combined.add(KeywordRule(it, VoiceCommand.ANALYZE_SCREEN, 2.2f, 0.17f)) }
+            sanitizePhrase(p)?.let { combined.add(KeywordRule(it, VoiceCommand.ANALYZE_SCREEN, 1.75f, 0.25f)) }
         }
         return combined.distinctBy { "${it.phrase}|${it.command.labelTag}" }
     }

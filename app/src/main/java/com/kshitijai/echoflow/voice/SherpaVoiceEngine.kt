@@ -134,8 +134,8 @@ class SherpaVoiceEngine(private val context: Context) {
                 ),
                 maxActivePaths = 4,
                 keywordsFile = keywordsFile.absolutePath,
-                keywordsScore = 2.0f,
-                keywordsThreshold = 0.16f,
+                keywordsScore = 1.65f,
+                keywordsThreshold = 0.25f,
                 numTrailingBlanks = 1
             )
             val spotter = KeywordSpotter(assetManager = null, config = kwsConfig)
@@ -223,8 +223,8 @@ class SherpaVoiceEngine(private val context: Context) {
                 ),
                 maxActivePaths = 4,
                 keywordsFile = keywordsFile.absolutePath,
-                keywordsScore = 2.0f,
-                keywordsThreshold = 0.16f,
+                keywordsScore = 1.65f,
+                keywordsThreshold = 0.25f,
                 numTrailingBlanks = 1
             )
             val spotter = KeywordSpotter(assetManager = null, config = kwsConfig)
@@ -314,6 +314,9 @@ class SherpaVoiceEngine(private val context: Context) {
         if (matchedCommand != null) {
             kwsActive = false
             kwsHangoverRemaining = 0
+            // Clear pre-roll so the just-matched wake phrase is never re-fed into the next window
+            preRollFilled = 0
+            preRollWritePos = 0
         }
         return isSpeakingNow to matchedCommand
     }

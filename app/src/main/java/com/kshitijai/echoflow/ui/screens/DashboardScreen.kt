@@ -169,11 +169,19 @@ fun DashboardScreen(
                             if (liveStatus.isListening) {
                                 Spacer(Modifier.height(2.dp))
                                 Text(
-                                    text = when {
-                                        liveStatus.isRecordingAudio -> "Red dot = Recording active"
-                                        liveStatus.isMicSilenced -> "Gray dot = Mic switch OFF (~0% CPU)"
-                                        liveStatus.isSpeechDetected -> "Green dot = Speech heard (checking command)"
-                                        else -> "Amber dot = Listening offline (safe to minimize app)"
+                                    text = buildString {
+                                        append(
+                                            when {
+                                                liveStatus.isRecordingAudio -> "Red dot = Recording active"
+                                                liveStatus.isMicSilenced -> "Gray dot = Mic switch OFF (~0% CPU)"
+                                                liveStatus.isSpeechDetected -> "Green dot = Speech heard (checking command)"
+                                                else -> "Amber dot = Listening offline (safe to minimize app)"
+                                            }
+                                        )
+                                        liveStatus.lastSimilarityScore?.let { score ->
+                                            val tag = if (liveStatus.lastVoicePassed == true) "MATCH" else "LOW"
+                                            append(" · Last voice: ${"%.2f".format(score)} ($tag)")
+                                        }
                                     },
                                     style = MaterialTheme.typography.labelMedium,
                                     color = ObsidianColors.TextMuted
